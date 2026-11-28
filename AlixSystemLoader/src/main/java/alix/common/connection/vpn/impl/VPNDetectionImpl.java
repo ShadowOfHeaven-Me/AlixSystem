@@ -9,7 +9,7 @@ import com.google.gson.JsonObject;
 
 public final class VPNDetectionImpl implements ProxyCheck {
 
-    // No key and no daily cap (https://vpndetection.io/terms#no-key), so no rate limiter here
+    // No key needed (https://vpndetection.io/terms#no-key); an error answer, a 429 included, is UNAVAILABLE
     @Override
     public CheckResultHolder isProxy(String address) {
         JsonElement out = ProxyCheck.getResponse("https://api.vpndetection.io/" + address);
