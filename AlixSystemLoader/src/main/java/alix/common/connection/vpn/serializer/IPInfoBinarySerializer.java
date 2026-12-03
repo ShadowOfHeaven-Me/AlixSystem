@@ -141,6 +141,7 @@ public final class IPInfoBinarySerializer {
             case "kauri (funkemunky)" -> 4;
             case "ipapi.is" -> 5;
             case "vpndetection.io" -> 6;
+            case "paperstream intel" -> 7;
             default -> 0;
         };
     }
@@ -153,6 +154,7 @@ public final class IPInfoBinarySerializer {
             case 4 -> "Kauri (Funkemunky)";
             case 5 -> "ipapi.is";
             case 6 -> "vpndetection.io";
+            case 7 -> "PaperStream Intel";
             default -> "Unknown";
         };
     }
