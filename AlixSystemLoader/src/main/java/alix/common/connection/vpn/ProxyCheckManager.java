@@ -30,7 +30,8 @@ public final class ProxyCheckManager {
                 new IPAPIImpl(),//45 req/min
                 new IPApiIsImpl(),//1000/day
                 new ProxyCheckIOImpl(),//100/day for unregistered, 1000/day with an api key
-                new VPNDetectionImpl()//no key needed
+                new VPNDetectionImpl(),//no key needed
+                new PaperStreamIntelImpl()//1000 req/min, no key needed
         );
 
         this.fallbackProviders = LoopList.newConcurrent(
