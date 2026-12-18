@@ -1,4 +1,4 @@
-package alix.common.connection.vpn;
+package alix.common.connection.vpn.check;
 
 public enum CheckResult {
 

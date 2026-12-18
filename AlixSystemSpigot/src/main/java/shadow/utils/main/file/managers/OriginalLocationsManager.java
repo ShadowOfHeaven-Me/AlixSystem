@@ -4,7 +4,6 @@ import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import shadow.Main;
-import shadow.utils.main.AlixUtils;
 import shadow.utils.main.file.subtypes.OriginalLocationsFile;
 import shadow.utils.misc.methods.MethodProvider;
 import shadow.utils.world.AlixWorld;
@@ -57,10 +56,10 @@ public final class OriginalLocationsManager {
     public static void onAsyncSave() {
         try {
             file.save();
-            Main.logDebug(AlixUtils.isPluginLanguageEnglish ? "Successfully saved original-locations.txt file!" : "Poprawnie zapisano plik original-locations.txt!");
+            Main.logDebug("Successfully saved original-locations.txt file!");
         } catch (IOException e) {
             e.printStackTrace();
-            Main.logWarning(AlixUtils.isPluginLanguageEnglish ? "Could not save original-locations.txt file! Some information could be lost!" : "Nie udało się zapisać pliku original-locations.txt! Pewne informacje mogły zostać utracone!");
+            Main.logWarning("Could not save original-locations.txt file! Some information could be lost!");
         }
     }
 

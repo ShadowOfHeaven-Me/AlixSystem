@@ -14,7 +14,7 @@ import alix.common.utils.AlixMathUtils;
 import alix.common.utils.collections.fastutil.ConcurrentInt62Set;
 import alix.common.utils.collections.fastutil.InetAddressMap;
 import alix.common.utils.config.ConfigParams;
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 import alix.common.utils.other.throwable.AlixException;
 import lombok.SneakyThrows;
 import org.roaringbitmap.RoaringBitmap;
@@ -141,12 +141,8 @@ public final class FireWallManager {
         }
 
         if (!loaded) {
-            AdaptiveAnomalyDetector.onFirewall();
-            //Must stay guarded like every other Ataraxia call site - AtaraxiaServerHandler#write()/flush()
-            //dereference its Channel field directly with no null check, so calling blacklist() with no
-            //companion process actually connected NPEs instead of no-op'ing.
-            if (AlixAtaraxia.isEnabled())
-                AlixAtaraxia.blacklist(ip);
+            AdaptiveAnomalyDetector.onFirewall(ip);
+            AlixAtaraxia.blacklist(ip);
         }
         // Dynamic
         FireWallEntry previous = dynamicMap.putIfAbsent(ip, entry);

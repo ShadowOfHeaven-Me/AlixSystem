@@ -2,19 +2,19 @@ package alix.common.data.file;
 
 import alix.common.AlixCommonMain;
 import alix.common.data.PersistentUserData;
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 
 import java.io.IOException;
 import java.util.Map;
 
-public final class UserFile extends AlixFileManager {
+public final class UserFile extends AlixFileManager implements AlixUtf8File {
 
     UserFile() {
         super("users.yml", FileType.INTERNAL);
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         PersistentUserData.from(line);
     }
 

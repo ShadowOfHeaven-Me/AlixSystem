@@ -1,10 +1,10 @@
 package alix.common.connection.vpn.impl;
 
-import alix.common.connection.vpn.CheckResultHolder;
 import alix.common.connection.vpn.IPInfo;
-import alix.common.connection.vpn.ProxyCheck;
-import alix.common.connection.vpn.ProxyType;
-import com.google.gson.JsonElement;
+import alix.common.connection.vpn.check.CheckResultHolder;
+import alix.common.connection.vpn.proxy.ProxyCheck;
+import alix.common.connection.vpn.proxy.ProxyCheckType;
+import alix.common.connection.vpn.proxy.ProxyType;
 import com.google.gson.JsonObject;
 
 public final class VPNDetectionImpl implements ProxyCheck {
@@ -12,13 +12,15 @@ public final class VPNDetectionImpl implements ProxyCheck {
     // No key needed (https://vpndetection.io/terms#no-key); an error answer, a 429 included, is UNAVAILABLE
     @Override
     public CheckResultHolder isProxy(String address) {
-        JsonElement out = ProxyCheck.getResponse("https://api.vpndetection.io/" + address);
-        if (out == null || !out.isJsonObject()) return CheckResultHolder.UNAVAILABLE;
+        ProxyCheck.JsonObjectResult res = ProxyCheck.fetchJsonObject("https://api.vpndetection.io/" + address);
+        if (!res.isSuccess())
+            return CheckResultHolder.unavailable(res.failureReason());
 
-        JsonObject root = out.getAsJsonObject();
-        if (!ProxyCheck.has(root, "is_vpn")) return CheckResultHolder.UNAVAILABLE;
+        JsonObject root = res.json();
+        if (!ProxyCheck.has(root, "is_vpn"))
+            return CheckResultHolder.unavailable(() -> "missing 'is_vpn' in response: " + ProxyCheck.summarize(root));
 
-        IPInfo.Builder builder = new IPInfo.Builder(address, "vpndetection.io");
+        IPInfo.Builder builder = new IPInfo.Builder(address, this.type());
 
         boolean isVpn = root.get("is_vpn").getAsBoolean();
         boolean isTor = ProxyCheck.has(root, "is_tor") && root.get("is_tor").getAsBoolean();
@@ -54,5 +56,10 @@ public final class VPNDetectionImpl implements ProxyCheck {
 
         IPInfo info = builder.build();
         return isProxyFlag ? CheckResultHolder.proxy(info) : CheckResultHolder.nonProxy(info);
+    }
+
+    @Override
+    public ProxyCheckType type() {
+        return ProxyCheckType.VPN_DETECTION_IO;
     }
 }

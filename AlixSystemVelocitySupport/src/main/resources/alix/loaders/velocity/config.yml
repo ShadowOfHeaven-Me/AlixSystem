@@ -47,6 +47,7 @@ allow-case-sensitive-nicknames: false
 # command - The user registers/logs in using the traditional password typed in the verification command
 # anvil - The user registers/logs in using an anvil rename gui
 # pin - The user registers/logs in using a pin gui
+# dialog (1.21.6+) - The user registers/logs in using a dialog screen (falls back to anvil for < 1.21.6)
 password-type: anvil
 #Defines whether a new/changed password is checked against the HaveIBeenPwned breached-password database
 #(https://haveibeenpwned.com/API/v3#PwnedPasswords) before being accepted, rejecting it if it's already

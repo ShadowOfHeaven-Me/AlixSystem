@@ -1,13 +1,13 @@
 package alix.common.data.file;
 
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 import alix.common.utils.other.throwable.AlixException;
 
 import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class AllowListFile extends AlixFileManager {
+public final class AllowListFile extends AlixFileManager implements AlixUtf8File {
 
     private final Set<String> names = ConcurrentHashMap.newKeySet();
 
@@ -16,7 +16,7 @@ public final class AllowListFile extends AlixFileManager {
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         this.names.add(line);
     }
 

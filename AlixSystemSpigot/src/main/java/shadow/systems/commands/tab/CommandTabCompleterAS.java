@@ -45,6 +45,7 @@ public final class CommandTabCompleterAS implements TabCompleter {
                     case "rp":
                     case "resetpassword":
                     case "user":
+                    case "ipinfo":
                     case "cp":
                     case "changepassword":
                         List<String> l = new ArrayList<>(UserFileManager.getAllData().size());
@@ -78,6 +79,7 @@ public final class CommandTabCompleterAS implements TabCompleter {
                     case "rp":
                     case "resetpassword":
                     case "user":
+                    case "ipinfo":
                         String arg2 = args[1];
                         int capacity = Math.max(UserFileManager.getAllData().size() >> 3, 5);
                         List<String> l = new ArrayList<>(capacity);
@@ -105,7 +107,7 @@ public final class CommandTabCompleterAS implements TabCompleter {
         List<String> list = Arrays.asList("resetstatus","rs",
                 "user", "abstats", "rp", "resetpassword", "valueof", "constants", "frd", "fullyremovedata",
                 "info", "calculate", "average", "randommath", "help", "helpmath", "bypasslimit", "bypasslimit-remove", "bl", "bl-r",
-                "forcestatus", "fs","cp","changepassword", "rf", "registerforcefully" ,"profilejoins","migrate");
+                "forcestatus", "fs","cp","changepassword", "rf", "registerforcefully" ,"profilejoins","migrate","ipinfo");
         list = new ArrayList<>(list);
         Collections.sort(list);
         return Arrays.asList(list.toArray(new String[0]));

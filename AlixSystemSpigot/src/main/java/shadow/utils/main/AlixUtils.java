@@ -1,6 +1,7 @@
 package shadow.utils.main;
 
 import alix.common.data.LoginType;
+import alix.common.environment.ServerEnvironment;
 import alix.common.messages.Messages;
 import alix.common.packets.message.MessageWrapper;
 import alix.common.utils.AlixCommonUtils;
@@ -61,7 +62,8 @@ public final class AlixUtils {
     public static final long autoLoginExpiry;
     public static final int maximumTotalAccounts, maxCaptchaTime, maxLoginTime, maxLoginAttempts, maxCaptchaAttempts;//, lowestTeleportableYLevel;
     public static final byte captchaLength;
-    public static final boolean isOperatorCommandRestricted, isPluginLanguageEnglish, requireCaptchaVerification,
+
+    public static final boolean isOperatorCommandRestricted, requireCaptchaVerification,
             captchaVerificationCaseSensitive, isDebugEnabled, userDataAutoSave, interveneInChatFormat, isOnlineModeEnabled,
             requirePingCheckVerification, forcefullyDisableIpAutoLogin, //repeatedVerificationReminderMessages,
             anvilPasswordGui, hideFailedJoinAttempts, alixJoinLog, overrideExistingCommands, antibotService,
@@ -70,29 +72,6 @@ public final class AlixUtils {
 
     static {
         FileConfiguration config = Main.config;
-        String language = config.getString("language").toLowerCase();
-        switch (language) {
-            case "en":
-            case "pl":
-                break;
-            default:
-                Main.logWarning("Invalid language type in config! Available: en & pl, but instead got '" +
-                                language + "'! Switching to english, as default");
-                break;
-        }
-/*        String restrictBase = config.getString("login-restrict-base", "packet").toLowerCase();
-        switch (restrictBase) {
-            case "packet":
-                break;
-            case "teleport":
-                Main.logWarning("'teleport' in 'login-restrict-base' is for now disabled. Switching to 'packet'!");
-                restrictBase = "packet";
-                break;
-            default:
-                Main.logWarning("Invalid 'login-restrict-base' parameter type set in config! Available: packet & teleport (although 'teleport' is for now disabled), but instead got '" +
-                        restrictBase + "'! Switching to 'packet' for safety reasons.");
-                break;
-        }*/
         String captchaVisualType = config.getString("captcha-visual-type").toLowerCase();
         switch (captchaVisualType) {
             case "smooth":
@@ -156,8 +135,6 @@ public final class AlixUtils {
                                 captchaType + "! Switching to 'text', as default.");
                 break;
         }
-        //pluginLanguage = getPluginLanguage(language););
-        isPluginLanguageEnglish = !language.equals("pl");
         anvilPasswordGui = ConfigParams.defaultLoginType == LoginType.ANVIL;
         autoLoginExpiry = getProcessedTime(config.getString("autologin-expiry"));
         //Main.debug("EXPIRY: " + autoLoginExpiry);
@@ -680,8 +657,7 @@ public final class AlixUtils {
         try {
             i = parseInteger(c);
         } catch (NumberFormatException e) {
-            Main.logWarning(isPluginLanguageEnglish ? "Invalid permission 'alixsystem.maxhomes.<number>' - instead of a number got: '" + a + "'!" :
-                    "Nieprawidłowa permisja 'alixsystem.maxhomes.<liczba>' - zamiast liczby otrzymano: '" + a + "'!");
+            Main.logWarning("Invalid permission 'alixsystem.maxhomes.<number>' - instead of a number got: '" + a + "'!");
             return 0;
         }
         if (i > 32767) return 32767;
@@ -1039,7 +1015,7 @@ public final class AlixUtils {
     public static boolean isConsoleButPlayerRequired(CommandSender sender) {
         boolean console = !(sender instanceof Player);
         if (console)
-            Main.logInfo(isPluginLanguageEnglish ? "Console cannot use this command!" : "Konsola nie może używać tej komendy!");
+            Main.logInfo("Console cannot use this command!");
         return console;
     }
 
@@ -1222,7 +1198,7 @@ public final class AlixUtils {
     }
 
     public static OfflinePlayer getOfflinePlayer(String name) {
-        return Bukkit.getOfflinePlayer(name);
+        return ServerEnvironment.isPaper() ? Bukkit.getOfflinePlayerIfCached(name) : Bukkit.getOfflinePlayer(name);
     }
 
     public static <T> T[] getArrayWithoutNulls(T[] array, T[] newArray) {
@@ -1445,10 +1421,10 @@ public final class AlixUtils {
                             x = Math.floor(x);
                             break;
                         default:
-                            throw new NumberFormatException(isPluginLanguageEnglish ? "Invalid function '" + func + "'!" : "Nieprawidłowa funckja '" + func + "'!");
+                            throw new NumberFormatException("Invalid function '" + func + "'!");
                     }
                 } else
-                    throw new NumberFormatException(isPluginLanguageEnglish ? "Invalid syntax!" : "Nieprawidłowy syntax!");
+                    throw new NumberFormatException("Invalid syntax!");
 
                 if (eat('^')) x = Math.pow(x, parseFactor()); // exponentiation
 

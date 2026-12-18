@@ -82,11 +82,11 @@ public final class FastNettyUtils {
             case 1: {
                 byte val = buf.readByte();
                 //check if it has the continuation bit set
-                if ((val & 0x80) != 0) throw NettySafety.INVALID_VAR_INT;
+                if ((val & 0x80) != 0) throw NettySafety.INVALID_VAR_INT.correctStack();
                 return val;
             }
             case 0:
-                throw NettySafety.INVALID_VAR_INT;
+                throw NettySafety.INVALID_VAR_INT.correctStack();
             //case 3:
             default:
                 return readVarInt3Or4Byte(buf, buf.getIntLE(buf.readerIndex()));
@@ -101,7 +101,7 @@ public final class FastNettyUtils {
         do {
             b = buffer.readByte();
             i |= (b & 127) << i1++ * 7;
-            if (i1 > 5) throw NettySafety.INVALID_VAR_INT;
+            if (i1 > 5) throw NettySafety.INVALID_VAR_INT.correctStack();
         } while ((b & 128) == 128);
 
         return i;

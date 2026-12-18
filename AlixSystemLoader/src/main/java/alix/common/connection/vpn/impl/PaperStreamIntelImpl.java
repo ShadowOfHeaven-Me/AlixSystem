@@ -1,31 +1,35 @@
 package alix.common.connection.vpn.impl;
 
-import alix.common.connection.vpn.CheckResultHolder;
 import alix.common.connection.vpn.IPInfo;
-import alix.common.connection.vpn.ProxyCheck;
-import alix.common.connection.vpn.ProxyType;
+import alix.common.connection.vpn.check.CheckResultHolder;
+import alix.common.connection.vpn.proxy.ProxyCheck;
+import alix.common.connection.vpn.proxy.ProxyCheckType;
+import alix.common.connection.vpn.proxy.ProxyType;
 import alix.common.connection.vpn.utils.RateLimiter;
 import alix.common.connection.vpn.utils.SlidingWindowRateLimiter;
-import com.google.gson.JsonElement;
+import alix.common.utils.file.managers.RateLimitersFileManager;
 import com.google.gson.JsonObject;
 
 import java.util.concurrent.TimeUnit;
 
 public final class PaperStreamIntelImpl implements ProxyCheck {
 
-    private final RateLimiter rateLimiter = new SlidingWindowRateLimiter(900, 1, TimeUnit.MINUTES);
+    private final RateLimiter rateLimiter = RateLimitersFileManager.register(this.type(), new SlidingWindowRateLimiter(900, 1, TimeUnit.MINUTES));
 
     @Override
     public CheckResultHolder isProxy(String address) {
-        if (!rateLimiter.tryAcquire()) return CheckResultHolder.UNAVAILABLE;
+        if (!rateLimiter.tryAcquire())
+            return CheckResultHolder.unavailable("local rate limit exceeded (900/min)");
 
-        JsonElement out = ProxyCheck.getResponse("https://intel.paperstream.dev/v1/ip/" + address);
-        if (out == null || !out.isJsonObject()) return CheckResultHolder.UNAVAILABLE;
+        ProxyCheck.JsonObjectResult res = ProxyCheck.fetchJsonObject("https://intel.paperstream.dev/v1/ip/" + address);
+        if (!res.isSuccess())
+            return CheckResultHolder.unavailable(res.failureReason());
 
-        JsonObject root = out.getAsJsonObject();
-        if (!ProxyCheck.has(root, "vpn")) return CheckResultHolder.UNAVAILABLE;
+        JsonObject root = res.json();
+        if (!ProxyCheck.has(root, "vpn"))
+            return CheckResultHolder.unavailable(() -> "missing 'vpn' in response: " + ProxyCheck.summarize(root));
 
-        IPInfo.Builder builder = new IPInfo.Builder(address, "PaperStream Intel");
+        IPInfo.Builder builder = new IPInfo.Builder(address, this.type());
 
         boolean isVpn = root.get("vpn").getAsBoolean();
         boolean isTor = ProxyCheck.has(root, "tor") && root.get("tor").getAsBoolean();
@@ -52,5 +56,10 @@ public final class PaperStreamIntelImpl implements ProxyCheck {
 
         IPInfo info = builder.build();
         return isProxyFlag ? CheckResultHolder.proxy(info) : CheckResultHolder.nonProxy(info);
+    }
+
+    @Override
+    public ProxyCheckType type() {
+        return ProxyCheckType.PAPERSTREAM;
     }
 }

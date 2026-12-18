@@ -30,12 +30,11 @@ public final class CommandsWrapperConstructor {
             // The index of the argument node will be whatever the current list size is
             int argIndex = list.size();
 
-            list.add(newNode0(
-                    NodeType.ARGUMENT,
+            list.add(newStringArgNode(
+                    version,
                     cmd.argName(),
                     Collections.emptyList(),
-                    Parsers.BRIGADIER_STRING,
-                    supportAllChars ? BrigadierString.GREEDY_PHRASE : BrigadierString.SINGLE_WORD,
+                    supportAllChars,
                     NodeFlag.IS_EXECUTABLE
             ));
 
@@ -77,7 +76,7 @@ public final class CommandsWrapperConstructor {
         }
 
         list.add(newNode0(NodeType.ROOT, null, indices, null, null));//0
-        list.add(newNode0(NodeType.ARGUMENT, argName, Collections.emptyList(), Parsers.BRIGADIER_STRING, supportAllChars ? BrigadierString.GREEDY_PHRASE : BrigadierString.SINGLE_WORD, NodeFlag.IS_EXECUTABLE));//1
+        list.add(newStringArgNode(version, argName, Collections.emptyList(), supportAllChars, NodeFlag.IS_EXECUTABLE));//1
 
         for (String alias : commands) {
             list.add(newNode0(NodeType.LITERAL, alias, Collections.singletonList(1), null, null, NodeFlag.IS_EXECUTABLE));
@@ -104,10 +103,10 @@ public final class CommandsWrapperConstructor {
         //Main.logError("SUPPORT ALL CHARS " + supportAllChars);
 
         if (supportAllChars) {
-            list.add(newNode0(NodeType.ARGUMENT, arg1Name + ">] [<" + arg2Name, Collections.emptyList(), Parsers.BRIGADIER_STRING, BrigadierString.GREEDY_PHRASE, NodeFlag.IS_EXECUTABLE));//1
+            list.add(newStringArgNode(version, arg1Name + ">] [<" + arg2Name, Collections.emptyList(), true, NodeFlag.IS_EXECUTABLE));//1
         } else {
-            list.add(newNode0(NodeType.ARGUMENT, arg1Name, Collections.singletonList(2), Parsers.BRIGADIER_STRING, BrigadierString.SINGLE_WORD, NodeFlag.IS_EXECUTABLE));//1
-            list.add(newNode0(NodeType.ARGUMENT, arg2Name, Collections.emptyList(), Parsers.BRIGADIER_STRING, BrigadierString.SINGLE_WORD, NodeFlag.IS_EXECUTABLE));//2
+            list.add(newStringArgNode(version, arg1Name, Collections.singletonList(2), false, NodeFlag.IS_EXECUTABLE));//1
+            list.add(newStringArgNode(version, arg2Name, Collections.emptyList(), false, NodeFlag.IS_EXECUTABLE));//2
         }
 
         for (String alias : commands) {
@@ -152,7 +151,7 @@ public final class CommandsWrapperConstructor {
             //look of N sequential arguments even though it's structurally a single node).
             StringBuilder combinedName = new StringBuilder(argNames.get(0));
             for (int i = 1; i < argNames.size(); i++) combinedName.append(">] [<").append(argNames.get(i));
-            list.add(newNode0(NodeType.ARGUMENT, combinedName.toString(), Collections.emptyList(), Parsers.BRIGADIER_STRING, BrigadierString.GREEDY_PHRASE, NodeFlag.IS_EXECUTABLE));//1
+            list.add(newStringArgNode(version, combinedName.toString(), Collections.emptyList(), true, NodeFlag.IS_EXECUTABLE));//1
         } else {
             //One SINGLE_WORD node per argument name, chained via 'children': node i's only child is node
             //i+1, until the last one (terminal/executable, no children) - the same shape as
@@ -160,9 +159,9 @@ public final class CommandsWrapperConstructor {
             for (int i = 0; i < argNames.size(); i++) {
                 boolean isLast = i == argNames.size() - 1;
                 int nodeIndex = 1 + i;
-                list.add(newNode0(NodeType.ARGUMENT, argNames.get(i),
+                list.add(newStringArgNode(version, argNames.get(i),
                         isLast ? Collections.emptyList() : Collections.singletonList(nodeIndex + 1),
-                        Parsers.BRIGADIER_STRING, BrigadierString.SINGLE_WORD, NodeFlag.IS_EXECUTABLE));
+                        false, NodeFlag.IS_EXECUTABLE));
             }
         }
 
@@ -178,6 +177,28 @@ public final class CommandsWrapperConstructor {
 
     public static ByteBuf constructThreeArg(List<String> commands, String arg1Name, String arg2Name, String arg3Name, WrapperTransformer transformer, ServerVersion version) {
         return constructArgs(commands, List.of(arg1Name, arg2Name, arg3Name), transformer, version);
+    }
+
+    private static Node newStringArgNode(ServerVersion version, String name, List<Integer> children, boolean greedy, NodeFlag... flags) {
+        // 26.4 removed brigadier:string (id -1) in favor of separate greedy_string / word parsers with no properties
+        if (version.isNewerThanOrEquals(ServerVersion.V_26_4)) {
+            return newNode0(
+                    NodeType.ARGUMENT,
+                    name,
+                    children,
+                    greedy ? Parsers.GREEDY_STRING : Parsers.WORD,
+                    null,
+                    flags
+            );
+        }
+        return newNode0(
+                NodeType.ARGUMENT,
+                name,
+                children,
+                Parsers.BRIGADIER_STRING,
+                greedy ? BrigadierString.GREEDY_PHRASE : BrigadierString.SINGLE_WORD,
+                flags
+        );
     }
 
     private static Node newNode0(NodeType nodeType, String name, List<Integer> children, Parsers.Parser parser, List<Object> properties, NodeFlag... flags) {

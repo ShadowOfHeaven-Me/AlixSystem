@@ -3,7 +3,7 @@ package alix.common.messages.file.extracted;
 import alix.common.AlixCommonMain;
 import alix.common.messages.Messages;
 import alix.common.messages.file.MessagesFile;
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 
 import java.io.File;
 import java.io.IOException;
@@ -12,7 +12,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
-public class ExtractedMessages extends AlixFileManager {
+public class ExtractedMessages extends AlixFileManager implements AlixUtf8File {
 
     private final List<String> messages, syntaxes;
 
@@ -32,7 +32,7 @@ public class ExtractedMessages extends AlixFileManager {
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         messages.add(line);
     }
 

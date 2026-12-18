@@ -62,7 +62,7 @@ public final class Main implements LoaderBootstrap {
 
         PacketEventsManager.register();
 
-        this.server.getEventManager().register(PLUGIN, new Events(this.util));
+        this.server.getEventManager().register(PLUGIN, new Events(this.util, this.server));
         //AlixChannelInitInterceptor.initializeInterceptor();
 
         CommandManager.register(this.server);

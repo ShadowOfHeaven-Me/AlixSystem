@@ -96,11 +96,14 @@ public final class BukkitLimboIntegration extends LimboIntegration<ClientConnect
                     LIMBO_LOGINS.put(conn.getUsername(), addr);
                     var handshakePacket = conn.getHandshakePacket();
 
-                    String host = handshakePacket.getExtractedHost();
-                    int port = handshakePacket.getPort();
+                    String host = handshakePacket.getTransferHost();
+                    int port = handshakePacket.getTransferPort();
 
                     //Version.V1_20_5 >=
-                    conn.sendPacketAndClose(new PacketPlayOutTransfer().setHost(host).setPort(port));
+                    conn.sendPacketAndClose(new PacketPlayOutTransfer()
+                            .setHost(host)
+                            .setPort(port)
+                            .setProperties(handshakePacket.getTransferProperties()));
                 }, this.geyserUtil());
         return true;
     }

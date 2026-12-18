@@ -1,3 +1,5 @@
+import alix.common.messages.language.AlixLanguage;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -44,7 +46,15 @@ public final class MessagesSyncTool {
     public static void main(String[] args) throws IOException, InterruptedException {
         Path resourceRoot = findResourceRoot();
         Path reference = resourceRoot.resolve("messages.properties");
-        var lang = "cs";
+        for (var lang : AlixLanguage.values()) {
+            if (lang == AlixLanguage.DEFAULT) continue;
+
+            translate(resourceRoot, reference, lang);
+        }
+    }
+
+    private static void translate(Path resourceRoot, Path reference, AlixLanguage language) throws IOException {
+        var lang = language.getCode();
         Path langFile = resourceRoot.resolve("langs/" + lang + ".properties");
 
         Map<String, String> referenceEntries = parse(reference);

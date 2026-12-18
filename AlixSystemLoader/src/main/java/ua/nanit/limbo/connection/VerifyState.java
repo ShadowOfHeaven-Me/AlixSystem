@@ -8,6 +8,7 @@ import ua.nanit.limbo.protocol.packets.play.animation.PacketPlayInAnimation;
 import ua.nanit.limbo.protocol.packets.play.batch.PacketPlayInChunkBatchAck;
 import ua.nanit.limbo.protocol.packets.play.config.PacketPlayInReconfigureAck;
 import ua.nanit.limbo.protocol.packets.play.cookie.PacketPlayInCookieResponse;
+import ua.nanit.limbo.protocol.packets.play.dialog.PacketPlayInCustomClickAction;
 import ua.nanit.limbo.protocol.packets.play.held.PacketPlayInHeldSlot;
 import ua.nanit.limbo.protocol.packets.play.inventory.PacketPlayInClickSlot;
 import ua.nanit.limbo.protocol.packets.play.inventory.PacketPlayInInventoryClose;
@@ -76,6 +77,9 @@ public interface VerifyState {
     }
 
     default void handle(PacketPlayInTickEnd packet) {
+    }
+
+    default void handle(PacketPlayInCustomClickAction packet) {
     }
 
     default void onLimboDisconnect() {

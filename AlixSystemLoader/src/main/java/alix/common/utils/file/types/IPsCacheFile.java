@@ -3,32 +3,28 @@ package alix.common.utils.file.types;
 import alix.common.connection.vpn.IPInfo;
 import alix.common.connection.vpn.serializer.IPInfoBinarySerializer;
 import alix.common.utils.file.AlixFileManager;
-import alix.common.utils.other.throwable.AlixException;
 
-import java.io.*;
+import java.io.File;
 import java.net.InetAddress;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class IPsCacheFile {
+public final class IPsCacheFile extends AlixFileManager {
 
-    private final File file;
     private final Map<InetAddress, IPInfo> map = new ConcurrentHashMap<>(1 << 7);
 
     public IPsCacheFile() {
+        super("ips_cache.bin", FileType.INTERNAL);
         this.deleteOld();
-        this.file = new File(AlixFileManager.INTERNAL_FOLDER, "ips_cache.bin");
-        this.load();
     }
 
     void deleteOld() {
         new File(AlixFileManager.INTERNAL_FOLDER, "ips_cache.txt").delete();
     }
 
+    @Override
     public void load() {
-        if (!file.exists() || file.length() == 0) return;
-
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file), 65536))) {
+        this.loadBinary(in -> {
             int entryCount = in.readInt();
             for (int i = 0; i < entryCount; i++) {
                 // Read IP byte array
@@ -41,13 +37,11 @@ public final class IPsCacheFile {
 
                 this.map.put(address, info);
             }
-        } catch (IOException e) {
-            throw new AlixException("Failed to load IPs binary cache", e);
-        }
+        });
     }
 
     public void save() {
-        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file), 65536))) {
+        this.writeBinary(out -> {
             out.writeInt(this.map.size());
 
             for (Map.Entry<InetAddress, IPInfo> entry : this.map.entrySet()) {
@@ -61,9 +55,7 @@ public final class IPsCacheFile {
                 IPInfoBinarySerializer.serialize(entry.getValue(), out);
             }
             out.flush();
-        } catch (IOException e) {
-            throw new AlixException("Failed to save IPs binary cache", e);
-        }
+        });
     }
 
     public Map<InetAddress, IPInfo> getMap() {

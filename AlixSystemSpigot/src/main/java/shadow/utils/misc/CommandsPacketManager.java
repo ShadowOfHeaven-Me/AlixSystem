@@ -19,7 +19,6 @@ import static alix.common.packets.command.CommandsWrapperConstructor.constructTw
 public final class CommandsPacketManager {
 
     private static final ServerVersion version = PacketEvents.getAPI().getServerManager().getVersion();
-    private static final boolean supportAllChars = Main.config.getBoolean("command-support-all-characters");
     public static final ByteBuf REGISTER = constructRegister();
     public static final ByteBuf LOGIN = constructLogin();
     public static final ByteBuf TERMS = constructTerms();

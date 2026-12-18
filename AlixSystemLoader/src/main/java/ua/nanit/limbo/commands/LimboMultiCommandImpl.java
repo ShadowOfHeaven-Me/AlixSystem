@@ -4,6 +4,7 @@ import alix.common.packets.command.CommandsWrapperConstructor;
 import alix.common.packets.command.CustomCommand;
 import alix.common.utils.netty.WrapperTransformer;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDeclareCommands;
 import io.netty.buffer.ByteBuf;
 import ua.nanit.limbo.protocol.ByteMessage;
 import ua.nanit.limbo.protocol.packets.play.PacketOutCommands;

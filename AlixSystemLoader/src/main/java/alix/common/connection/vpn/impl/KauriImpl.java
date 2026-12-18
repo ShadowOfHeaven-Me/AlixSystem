@@ -1,36 +1,40 @@
 package alix.common.connection.vpn.impl;
 
-import alix.common.connection.vpn.CheckResultHolder;
+import alix.common.connection.vpn.check.CheckResultHolder;
 import alix.common.connection.vpn.IPInfo;
-import alix.common.connection.vpn.ProxyCheck;
-import alix.common.connection.vpn.ProxyType;
+import alix.common.connection.vpn.proxy.ProxyCheck;
+import alix.common.connection.vpn.proxy.ProxyCheckType;
+import alix.common.connection.vpn.proxy.ProxyType;
 import alix.common.connection.vpn.utils.DynamicMonthlyRateLimiter;
-import com.google.gson.JsonElement;
+import alix.common.utils.file.managers.RateLimitersFileManager;
 import com.google.gson.JsonObject;
 
 public final class KauriImpl implements ProxyCheck {
 
     // 20,000 queries per month
-    private final DynamicMonthlyRateLimiter rateLimiter = new DynamicMonthlyRateLimiter(20_000);
+    private final DynamicMonthlyRateLimiter rateLimiter = RateLimitersFileManager.register(this.type(), new DynamicMonthlyRateLimiter(20_000));
 
     @Override
     public CheckResultHolder isProxy(String address) {
-        if (!rateLimiter.tryAcquire()) return CheckResultHolder.UNAVAILABLE;
+        if (!rateLimiter.tryAcquire())
+            return CheckResultHolder.unavailable("local monthly rate limit exceeded (20000/month)");
 
-        JsonElement out = ProxyCheck.getResponse("https://funkemunky.cc/vpn?ip=" + address);
-        if (out == null || !out.isJsonObject()) return CheckResultHolder.UNAVAILABLE;
+        ProxyCheck.JsonObjectResult res = ProxyCheck.fetchJsonObject("https://funkemunky.cc/vpn?ip=" + address);
+        if (!res.isSuccess())
+            return CheckResultHolder.unavailable(res.failureReason());
 
-        JsonObject obj = out.getAsJsonObject();
+        JsonObject obj = res.json();
 
         // Sync our local rate limit counter with the definitive API value
         if (ProxyCheck.has(obj, "queriesLeft")) {
             rateLimiter.sync(obj.get("queriesLeft").getAsInt());
         }
 
-        if (!ProxyCheck.has(obj, "proxy")) return CheckResultHolder.UNAVAILABLE;
+        if (!ProxyCheck.has(obj, "proxy"))
+            return CheckResultHolder.unavailable(() -> "missing 'proxy' in response: " + ProxyCheck.summarize(obj));
 
         boolean isProxy = obj.get("proxy").getAsBoolean();
-        IPInfo.Builder builder = new IPInfo.Builder(address, "Kauri (Funkemunky)")
+        IPInfo.Builder builder = new IPInfo.Builder(address, this.type())
                 .proxy(isProxy);
 
         if (ProxyCheck.has(obj, "countryName")) {
@@ -59,5 +63,10 @@ public final class KauriImpl implements ProxyCheck {
 
         IPInfo info = builder.build();
         return isProxy ? CheckResultHolder.proxy(info) : CheckResultHolder.nonProxy(info);
+    }
+
+    @Override
+    public ProxyCheckType type() {
+        return ProxyCheckType.KAURI;
     }
 }

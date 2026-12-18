@@ -1,8 +1,12 @@
 package alix.common.connection.vpn;
 
+import alix.common.connection.vpn.proxy.ProxyCheckType;
+import alix.common.connection.vpn.proxy.ProxyType;
 import alix.common.utils.other.annotation.serialization.CacheField;
 
 public final class IPInfo {
+
+    public static final IPInfo UNKNOWN = new Builder("127.0.0.1", "Unknown").build();
 
     @CacheField(id = 1)
     private final String ip;
@@ -37,15 +41,18 @@ public final class IPInfo {
     @CacheField(id = 15)
     private final boolean hasAttackHistory;
 
+    private final ProxyCheckType checkType;
+
     IPInfo(Builder builder) {
         this.ip = builder.ip;
         this.proxy = builder.proxy;
         this.providerName = builder.providerName;
-        this.country = builder.country != null ? builder.country : "Unknown";
-        this.isp = builder.isp != null ? builder.isp : "Unknown";
-        this.asn = builder.asn != null ? builder.asn : "Unknown";
+        this.checkType = builder.checkType;
+        this.country = builder.country != null ? builder.country : "";
+        this.isp = builder.isp != null ? builder.isp : "";
+        this.asn = builder.asn != null ? builder.asn : "";
 
-        this.proxyType = builder.proxyType != null ? builder.proxyType : ProxyType.PROXY;
+        this.proxyType = builder.proxyType;
         this.isVpn = builder.isVpn;
         this.isTor = builder.isTor;
         this.isScraper = builder.isScraper;
@@ -55,6 +62,14 @@ public final class IPInfo {
         this.riskScore = builder.riskScore;
         this.confidenceScore = builder.confidenceScore;
         this.hasAttackHistory = builder.hasAttackHistory;
+    }
+
+    public int internalConfidence() {
+        return checkType != null ? checkType.getInternalConfidence() : 0;
+    }
+
+    public ProxyCheckType getCheckType() {
+        return checkType;
     }
 
     public String getIp() {
@@ -120,6 +135,7 @@ public final class IPInfo {
     public static class Builder {
         private final String ip;
         private final String providerName;
+        private final ProxyCheckType checkType;
 
         private Boolean proxy;
         private String country;
@@ -131,9 +147,16 @@ public final class IPInfo {
         private boolean hasAttackHistory;
         private int riskScore, confidenceScore;
 
+        public Builder(String ip, ProxyCheckType checkType) {
+            this.ip = ip;
+            this.checkType = checkType;
+            this.providerName = checkType != null ? checkType.getProviderName() : "Unknown";
+        }
+
         public Builder(String ip, String providerName) {
             this.ip = ip;
             this.providerName = providerName;
+            this.checkType = ProxyCheckType.fromProviderName(providerName);
         }
 
         public Builder proxy(Boolean proxy) {

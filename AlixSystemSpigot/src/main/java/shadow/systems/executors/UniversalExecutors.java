@@ -33,8 +33,7 @@ public abstract class UniversalExecutors implements Listener {
     protected void onOperatorCommandCheck(PlayerCommandPreprocessEvent e, String cmd) {
         char[] t = cmd.toCharArray();
         if ((contains(t, "minecraft:") || contains(t, " run ")) && contains(t, "op ")) {
-            e.getPlayer().sendMessage(colorize(isPluginLanguageEnglish ?
-                    "&cPlease use /op or /deop instead." : "&cProszę użyć /op lub /deop zamiast tego."));
+            e.getPlayer().sendMessage(colorize("&cPlease use /op or /deop instead."));
             e.setCancelled(true);
         }
     }

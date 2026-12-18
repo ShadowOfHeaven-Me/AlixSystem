@@ -15,9 +15,22 @@ final class Ewma {
         this.alpha = alpha;
     }
 
+    boolean isInitialized() {
+        return init;
+    }
+
     void update(double x) {
         this.value = init ? alpha * x + (1 - alpha) * value : x;
         this.init = true;
+    }
+
+    void decay(long steps) {
+        if (!init || steps <= 0) return;
+        if (steps >= 4096) {
+            this.value = 0.0;
+            return;
+        }
+        this.value *= Math.pow(1.0 - alpha, steps);
     }
 
     double get() {

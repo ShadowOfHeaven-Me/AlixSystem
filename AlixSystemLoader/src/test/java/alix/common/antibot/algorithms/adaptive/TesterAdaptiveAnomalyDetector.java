@@ -1,52 +1,102 @@
 package alix.common.antibot.algorithms.adaptive;
 
-import alix.common.connection.ratelimit.RateLimiter;
-
 import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.HashSet;
 import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static alix.common.antibot.algorithms.adaptive.SourceMetrics.newPerIpMetrics;
 import static alix.common.antibot.algorithms.adaptive.SourceMetrics.newSubnetMetrics;
 
-//Standalone main()-driven driver (same convention as TesterBCrypt/TesterCompressor - a plain script run
-//manually, not JUnit) sanity-checking AdaptiveAnomalyDetector's tuning against synthetic traffic shapes,
-//including the fingerprint-suspicion connection weighting (see LimboIntegration#connectionWeight).
-//
-//Drives SourceMetrics directly via forceBucketForTest(), which reuses the real bucket-processing logic
-//(cold-start heuristic, CUSUM, EWMA) but skips the bucketMillis wall-clock wait. Deliberately avoids the
-//real AdaptiveAnomalyDetector class - referencing it triggers a static initializer that schedules
-//AlixScheduler tasks needing a live Bukkit/Velocity platform this test source set doesn't have.
-//newPerIpMetrics()/newSubnetMetrics() below are a copy of AdaptiveAnomalyDetector's factory-method
-//constants - keep them in sync if those change.
+/**
+ * Standalone main()-driven driver sanity-checking both the updated {@link AdaptiveDetectorEngine}
+ * + {@link TrafficDecisionTree} behavioral classifier and the {@link SourceMetrics} buckets.
+ */
 public final class TesterAdaptiveAnomalyDetector {
 
-    public static void main(String[] args) {
-        System.out.println("=== Scenario 1: ordinary players, per-IP (each IP connects once, occasionally) ===");
+    public static void main(String[] args) throws UnknownHostException {
+        System.out.println("=== AdaptiveDetectorEngine: Multi-entry server list pings (10 entries x 3 refreshes) ===");
+        testServerListPings();
+
+        System.out.println("\n=== AdaptiveDetectorEngine: NAT / CGNAT subnet with mapped & unmapped players ===");
+        testCgnatSubnet();
+
+        System.out.println("\n=== AdaptiveDetectorEngine: Single-IP empty TCP flood ===");
+        testEmptyFlood();
+
+        System.out.println("\n=== Legacy SourceMetrics bucket checks ===");
         benignPerIpTraffic();
-
-        System.out.println();
-        System.out.println("=== Scenario 2: LAN party / school subnet, many distinct benign IPs joining together ===");
         benignSubnetBurst();
-
-        System.out.println();
-        System.out.println("=== Scenario 3: single-IP flood, UNWEIGHTED (no/clean fingerprint) ===");
         maliciousPerIpFlood(1);
-
-        System.out.println();
-        System.out.println("=== Scenario 4: single-IP flood, WEIGHTED (suspicious MTU+OS fingerprint, weight=3) ===");
         maliciousPerIpFlood(3);
     }
 
-    //A handful of distinct residential IPs each reconnecting a couple times over a play session - most
-    //buckets for any single IP's SourceMetrics are empty. Expect NORMAL the entire way through: a real
-    //player occasionally joining must never get flagged.
+    private static void testServerListPings() throws UnknownHostException {
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        AdaptiveDetectorEngine engine = new AdaptiveDetectorEngine(
+                clock::get, addr -> false, TrafficDecisionTree.defaultTree(), null);
+        InetAddress pinger = InetAddress.getByName("203.0.113.10");
+
+        int blocked = 0;
+        for (int refresh = 0; refresh < 3; refresh++) {
+            for (int e = 0; e < 10; e++) {
+                if (engine.onConnection(pinger, 0) != ConnectionVerdict.ALLOWED) blocked++;
+                clock.addAndGet(15L);
+            }
+            clock.addAndGet(40L);
+            for (int e = 0; e < 10; e++) {
+                engine.onHandshake(pinger, 1);
+                engine.onStatusRequest(pinger);
+            }
+            clock.addAndGet(1_500L);
+        }
+        var diag = engine.diagnose(pinger);
+        System.out.println("  blocked=" + blocked + "/30, diagnosis=" + diag.trafficClass() + " (" + diag.reason() + ")");
+    }
+
+    private static void testCgnatSubnet() throws UnknownHostException {
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        Set<InetAddress> mapped = new HashSet<>();
+        AdaptiveDetectorEngine engine = new AdaptiveDetectorEngine(
+                clock::get, mapped::contains, TrafficDecisionTree.defaultTree(), null);
+
+        int blocked = 0;
+        for (int i = 1; i <= 25; i++) {
+            InetAddress ip = InetAddress.getByAddress(new byte[]{(byte) 100, 64, 1, (byte) i});
+            if (i <= 10) mapped.add(ip);
+            if (engine.onConnection(ip, 0) != ConnectionVerdict.ALLOWED) blocked++;
+            engine.onHandshake(ip, 2);
+            engine.onLoginStart(ip, i <= 10);
+            clock.addAndGet(300L);
+        }
+        var diag = engine.diagnose(InetAddress.getByAddress(new byte[]{(byte) 100, 64, 1, 20}));
+        System.out.println("  blocked=" + blocked + "/25, diagnosis=" + diag.trafficClass() + " (" + diag.reason() + ")");
+    }
+
+    private static void testEmptyFlood() throws UnknownHostException {
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        AdaptiveDetectorEngine engine = new AdaptiveDetectorEngine(
+                clock::get, addr -> false, TrafficDecisionTree.defaultTree(), null);
+        InetAddress bot = InetAddress.getByName("198.51.100.77");
+
+        int blocked = 0;
+        for (int i = 0; i < 30; i++) {
+            if (engine.onConnection(bot, 110) != ConnectionVerdict.ALLOWED) blocked++;
+            engine.onEmptyClose(bot);
+            clock.addAndGet(100L);
+        }
+        var diag = engine.diagnose(bot);
+        System.out.println("  blocked=" + blocked + "/30, diagnosis=" + diag.trafficClass() + " (" + diag.reason() + ")");
+    }
+
     private static void benignPerIpTraffic() {
         Random random = new Random(1);
         for (int ip = 0; ip < 5; ip++) {
             SourceMetrics<InetAddress> metrics = newPerIpMetrics();
             State worst = State.NORMAL;
             for (int bucket = 0; bucket < 40; bucket++) {
-                //an ordinary player connects at most once in a rare while - mostly 0, occasionally 1
                 long count = random.nextInt(12) == 0 ? 1 : 0;
                 State s = metrics.forceBucketForTest(count, 0);
                 worst = worst.worst(s);
@@ -55,41 +105,28 @@ public final class TesterAdaptiveAnomalyDetector {
         }
     }
 
-    //~150 genuinely distinct IPs behind the same /24 (e.g. a school's NAT) all joining within a short
-    //window - real spread-out client diversity, not one source hammering. Expect at most ELEVATED, never
-    //an outright ATTACK verdict for this shape.
     private static void benignSubnetBurst() {
         SourceMetrics<Integer> subnet = newSubnetMetrics();
         State worst = State.NORMAL;
-        //ramps up and back down over a few buckets like real people arriving, not an instant spike
         int[] joinsPerBucket = {5, 15, 30, 40, 25, 15, 8, 4, 2, 1, 1, 1, 0, 0, 0};
         for (int count : joinsPerBucket) {
             State s = subnet.forceBucketForTest(count, 0);
             worst = worst.worst(s);
-            System.out.println("  bucket join count=" + count + " -> state=" + s);
         }
-        System.out.println("  worst state: " + worst);
+        System.out.println("  Subnet burst worst state: " + worst);
     }
 
-    //One IP opening connections far faster than any real player would, either with an unremarkable
-    //fingerprint (weight 1, as if no SynSignature was available or nothing about it looked suspicious) or a
-    //suspicious one (weight 3, as if TelemetryProfiler.synSignature(channel) came back with a maxed-out
-    //MTU+OS suspicion score) - shows how many buckets/real connections it takes each to trip ATTACK.
     private static void maliciousPerIpFlood(int weight) {
         SourceMetrics<InetAddress> metrics = newPerIpMetrics();
-        int connectionsPerBucket = 6; //well above any real single player's rate
+        int connectionsPerBucket = 6;
         for (int bucket = 0; bucket < 10; bucket++) {
             long weightedCount = (long) connectionsPerBucket * weight;
             State s = metrics.forceBucketForTest(weightedCount, 0);
-            System.out.println("  weight=" + weight + " bucket #" + bucket
-                    + " raw_connections=" + connectionsPerBucket + " weighted_count=" + weightedCount
-                    + " -> state=" + s);
             if (s == State.ATTACK) {
-                System.out.println("  -> tripped ATTACK after " + (bucket + 1) + " buckets ("
-                        + ((bucket + 1) * connectionsPerBucket) + " real connections)");
+                System.out.println("  weight=" + weight + " tripped ATTACK after " + (bucket + 1) + " buckets");
                 return;
             }
         }
-        System.out.println("  -> never reached ATTACK within 10 buckets");
+        System.out.println("  weight=" + weight + " never reached ATTACK within 10 buckets");
     }
 }

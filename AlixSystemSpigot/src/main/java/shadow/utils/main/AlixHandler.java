@@ -326,8 +326,7 @@ public final class AlixHandler {
             }
         }
         logger.addFilter(AlixConsoleFilterHolder.INSTANCE);
-        Main.logDebug(isPluginLanguageEnglish ? "Successfully added AlixConsoleFilter to console!" :
-                "Poprawnie zaimplementowano AlixConsoleFilter dla konsoli! ");
+        Main.logDebug("Successfully added AlixConsoleFilter to console!");
     }
 
     //lower version players crash if we send this normally

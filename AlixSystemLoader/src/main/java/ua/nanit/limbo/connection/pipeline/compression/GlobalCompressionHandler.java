@@ -29,9 +29,9 @@ public final class GlobalCompressionHandler implements CompressionHandler {
     }
 
     @Override
-    public ByteBuf decompress(ByteBuf in) throws Exception {
+    public ByteBuf decompress(ByteBuf in, boolean validate) throws Exception {
         synchronized (this) {
-            return this.compress.decompress(in);
+            return this.compress.decompress(in, validate);
         }
     }
 

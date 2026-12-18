@@ -88,10 +88,12 @@ tasks.shadowJar {
     //the real standalone packetevents jar - also confirmed by building and inspecting the jar directly.
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
     val prefix = "alix.libs"
-    var list = listOf(
+    val relocations = listOf(
         "io.github.retrooper.packetevents",
         "com.github.retrooper.packetevents",
-        "net.kyori.adventure.api",
+        //net.kyori.adventure (and net.kyori.examination) cannot be relocated as a whole because
+        //AsyncSpawnLocEvent calls Paper's PlayerConfigurationConnection#getAudience(), which returns
+        //Paper's unshaded net.kyori.adventure.audience.Audience / Identity.UUID.
         "net.kyori.adventure.nbt",
         //Unrelocated JDBC/pool classes (org.mariadb.jdbc, org.postgresql, com.zaxxer.hikari) previously
         //triggered LibertyBans' (and any other plugin bundling the same libraries) unrelocated-library
@@ -103,10 +105,33 @@ tasks.shadowJar {
         //META-INF/services/*, that merge bug no longer applies, so these can be relocated too.
         "org.mariadb.jdbc",
         "org.postgresql",
-        "com.zaxxer.hikari"
+        "com.zaxxer.hikari",
+        "com.github.benmanes.caffeine",
+        "org.jspecify",
+        "com.google.errorprone",
+        "com.google.zxing",
+        "com.beust",
+        "com.github.jaiimageio",
+        "de.taimos",
+        "com.nepxion",
+        "com.taobao",
+        "org.apache.commons",
+        "com.sun.mail",
+        "com.sun.activation",
+        "javax.mail",
+        "javax.activation",
+        "at.favre.lib",
+        "org.objectweb.asm",
+        "net.bytebuddy",
+        "org.roaringbitmap",
+        "org.checkerframework",
+        "org.slf4j",
+        "org.jetbrains",
+        "org.intellij",
+        "io.papermc.lib"
     )
 
-    for (s in list) {
+    for (s in relocations) {
         relocate(s, "$prefix.$s")
     }
     mergeServiceFiles()
@@ -119,6 +144,13 @@ tasks.shadowJar {
             this.duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
 
+    filesMatching(listOf("META-INF/mailcap", "META-INF/mailcap.default", "META-INF/javamail.default.providers")) {
+        filter { line ->
+            line.replace("com.sun.mail.", "$prefix.com.sun.mail.")
+                .replace("com.sun.activation.", "$prefix.com.sun.activation.")
+        }
+    }
+
     /*relocate("io.github.retrooper.packetevents", "$prefix.io.github.retrooper.packetevents")
     relocate("com.github.retrooper.packetevents", "$prefix.com.github.retrooper.packetevents")
     relocate("net.kyori:adventure-api", "$prefix.net.kyori:adventure-api")
@@ -128,6 +160,8 @@ tasks.shadowJar {
     minimize {
         exclude(dependency("org.mariadb.jdbc:mariadb-java-client:.*"))
         exclude(dependency("org.postgresql:postgresql:.*"))
+        //Caffeine loads cache implementations (e.g. SSMSW) via MethodHandles.Lookup.findClass at runtime.
+        exclude(dependency("com.github.ben-manes.caffeine:caffeine:.*"))
     }
 }
 

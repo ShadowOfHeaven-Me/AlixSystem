@@ -1,12 +1,13 @@
 package alix.common.connection.vpn.impl;
 
-import alix.common.connection.vpn.CheckResultHolder;
+import alix.common.connection.vpn.check.CheckResultHolder;
 import alix.common.connection.vpn.IPInfo;
-import alix.common.connection.vpn.ProxyCheck;
-import alix.common.connection.vpn.ProxyType;
+import alix.common.connection.vpn.proxy.ProxyCheck;
+import alix.common.connection.vpn.proxy.ProxyCheckType;
+import alix.common.connection.vpn.proxy.ProxyType;
 import alix.common.connection.vpn.utils.SlidingWindowRateLimiter;
 import alix.common.connection.vpn.utils.RateLimiter;
-import com.google.gson.JsonElement;
+import alix.common.utils.file.managers.RateLimitersFileManager;
 import com.google.gson.JsonObject;
 
 import java.util.concurrent.TimeUnit;
@@ -14,24 +15,26 @@ import java.util.concurrent.TimeUnit;
 public final class IPAPIImpl implements ProxyCheck {
 
     // 45 req/min
-    private final RateLimiter rateLimiter = new SlidingWindowRateLimiter(45, 1, TimeUnit.MINUTES);
+    private final RateLimiter rateLimiter = RateLimitersFileManager.register(this.type(), new SlidingWindowRateLimiter(45, 1, TimeUnit.MINUTES));
 
     @Override
     public CheckResultHolder isProxy(String address) {
-        if (!rateLimiter.tryAcquire()) return CheckResultHolder.UNAVAILABLE;
+        if (!rateLimiter.tryAcquire())
+            return CheckResultHolder.unavailable("local rate limit exceeded (45/min)");
 
-        JsonElement out = ProxyCheck.getResponse("http://ip-api.com/json/" + address + "?fields=status,country,isp,as,proxy,hosting");
-        if (out == null || !out.isJsonObject()) return CheckResultHolder.UNAVAILABLE;
+        ProxyCheck.JsonObjectResult res = ProxyCheck.fetchJsonObject("http://ip-api.com/json/" + address + "?fields=status,message,country,isp,as,proxy,hosting");
+        if (!res.isSuccess())
+            return CheckResultHolder.unavailable(res.failureReason());
 
-        JsonObject obj = out.getAsJsonObject();
+        JsonObject obj = res.json();
         if (!ProxyCheck.has(obj, "status") || !"success".equals(obj.get("status").getAsString()))
-            return CheckResultHolder.UNAVAILABLE;
+            return CheckResultHolder.unavailable(() -> "unexpected status in response: " + ProxyCheck.summarize(obj));
 
         boolean isProxyFlag = ProxyCheck.has(obj, "proxy") && obj.get("proxy").getAsBoolean();
         boolean isHosting = ProxyCheck.has(obj, "hosting") && obj.get("hosting").getAsBoolean();
         boolean isBad = isProxyFlag || isHosting;
 
-        IPInfo.Builder builder = new IPInfo.Builder(address, "ip-api.com")
+        IPInfo.Builder builder = new IPInfo.Builder(address, this.type())
                 .proxy(isBad)
                 .isHosting(isHosting)
                 .isVpn(isProxyFlag && !isHosting);
@@ -46,5 +49,10 @@ public final class IPAPIImpl implements ProxyCheck {
 
         IPInfo info = builder.build();
         return isBad ? CheckResultHolder.proxy(info) : CheckResultHolder.nonProxy(info);
+    }
+
+    @Override
+    public ProxyCheckType type() {
+        return ProxyCheckType.IP_API;
     }
 }

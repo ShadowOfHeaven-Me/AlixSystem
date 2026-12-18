@@ -1,4 +1,4 @@
-package alix.common.connection.vpn;
+package alix.common.connection.vpn.proxy;
 
 public enum ProxyType {
     NOT_A_PROXY,

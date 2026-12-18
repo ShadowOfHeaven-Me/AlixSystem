@@ -54,14 +54,14 @@ final class SourceMetrics<K> {
     }
 
     State recordConnectionEstablished(int weight) {
-        connectionsBucketCount.add(weight);
         touch();
+        connectionsBucketCount.add(weight);
         return this.state;
     }
 
     State recordEmptyClose() {
-        emptyBucketCount.increment();
         touch();
+        emptyBucketCount.increment();
         return this.state;
     }
 
@@ -82,13 +82,20 @@ final class SourceMetrics<K> {
 
     private synchronized void rolloverIfDue() {
         long now = System.currentTimeMillis();
-        if (now - bucketStart < bucketMillis) return;
+        long elapsedMs = now - bucketStart;
+        if (elapsedMs < bucketMillis) return;
 
+        long elapsedBuckets = elapsedMs / bucketMillis;
         long connectionsCnt = connectionsBucketCount.sumThenReset();
         long emptyCnt = emptyBucketCount.sumThenReset();
-        this.bucketStart = now;
+        this.bucketStart += elapsedBuckets * bucketMillis;
 
         processBucket(connectionsCnt, emptyCnt);
+        if (elapsedBuckets > 1) {
+            joins.advanceSilentBuckets(elapsedBuckets - 1);
+            emptyCloses.advanceSilentBuckets(elapsedBuckets - 1);
+            this.state = joins.state().worst(emptyCloses.state());
+        }
     }
 
     private synchronized State processBucket(long connectionsCnt, long emptyCnt) {

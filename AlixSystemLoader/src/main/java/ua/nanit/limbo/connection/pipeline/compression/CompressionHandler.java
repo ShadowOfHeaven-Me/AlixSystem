@@ -8,12 +8,20 @@ public interface CompressionHandler {
 
     ByteBuf compress(ByteBuf in) throws Exception;
 
-    ByteBuf decompress(ByteBuf in) throws Exception;
+    default ByteBuf decompress(ByteBuf in) throws Exception {
+        return this.decompress(in, true);
+    }
+
+    ByteBuf decompress(ByteBuf in, boolean validate) throws Exception;
 
     //CompressionSupplier selfSupplier();
 
     static ByteBuf decompress(ByteBuf buf, CompressionHandler compress) throws Exception {
-        return compress != null ? compress.decompress(buf) : buf;
+        return decompress(buf, compress, true);
+    }
+
+    static ByteBuf decompress(ByteBuf buf, CompressionHandler compress, boolean validate) throws Exception {
+        return compress != null ? compress.decompress(buf, validate) : buf;
     }
 
     boolean __ENABLE_COMPRESS_0 = true;

@@ -2,7 +2,6 @@ package shadow.utils.main.file.subtypes;
 
 import org.jetbrains.annotations.NotNull;
 import shadow.Main;
-import shadow.utils.main.AlixUtils;
 import shadow.utils.main.file.FileManager;
 import shadow.utils.objects.savable.loc.Spawn;
 
@@ -18,7 +17,7 @@ public final class SpawnFile extends FileManager {
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         if (index++ == 0) {
             spawn = Spawn.fromString(line);
         }
@@ -29,7 +28,7 @@ public final class SpawnFile extends FileManager {
             saveSingularValue(spawnSavable());
         } catch (IOException e) {
             e.printStackTrace();
-            Main.logWarning(AlixUtils.isPluginLanguageEnglish ? "Could not save spawn.yml file! Some information could be lost!" : "Nie udało się zapisać pliku spawn.yml! Pewne informacje mogły zostać utracone!");
+            Main.logWarning("Could not save spawn.yml file! Some information could be lost!");
         }
     }
 

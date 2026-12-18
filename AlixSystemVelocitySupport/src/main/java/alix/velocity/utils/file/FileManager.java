@@ -11,6 +11,8 @@ import alix.common.data.settings.ServerSettingsManager;
 import alix.common.messages.Messages;
 import alix.common.scheduler.AlixScheduler;
 import alix.common.utils.config.alix.AlixYamlConfig;
+import alix.common.utils.file.managers.IpsCacheFileManager;
+import alix.common.utils.file.managers.RateLimitersFileManager;
 import alix.velocity.systems.packets.gui.menu.MenuConfig;
 
 import java.util.concurrent.TimeUnit;
@@ -36,6 +38,8 @@ public final class FileManager {
         //actual bypass-list *behavior* (whether it's consulted at all) stays exactly as config-gated as before.
         AllowListFileManager.init();
         if (antiBotService) FireWallManager.init();
+        IpsCacheFileManager.init();
+        RateLimitersFileManager.init();
 
         AlixScheduler.repeatAsync(FileManager::onAsyncSave, 1, TimeUnit.MINUTES);
     }
@@ -49,6 +53,8 @@ public final class FileManager {
         //only kept in memory until the next restart silently discarded them.
         AllowListFileManager.save();
         if (antiBotService) FireWallManager.onAsyncSave();
+        IpsCacheFileManager.save();
+        RateLimitersFileManager.save();
     }
 
     public static void saveFiles() {
@@ -57,6 +63,7 @@ public final class FileManager {
         UserRecoveryCodesFileManager.save();
         AllowListFileManager.save();
         if (antiBotService) FireWallManager.fastSave();
+        RateLimitersFileManager.save();
     }
 
     /**

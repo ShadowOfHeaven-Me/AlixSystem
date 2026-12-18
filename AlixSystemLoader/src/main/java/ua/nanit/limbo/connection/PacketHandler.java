@@ -1,12 +1,15 @@
 package ua.nanit.limbo.connection;
 
+import alix.common.antibot.algorithms.adaptive.AdaptiveAnomalyDetector;
 import alix.common.antibot.algorithms.any.RegisteredConnectionAlgoImpl;
+import alix.common.antibot.algorithms.any.types.TimeOutAlgo;
 import alix.common.antibot.epoll.Telemetry;
 import alix.common.antibot.epoll.TelemetryProfiler;
 import alix.common.antibot.firewall.AlgorithmId;
 import alix.common.antibot.firewall.FireWallManager;
 import alix.common.connection.profiler.ConnectionStage;
 import alix.common.connection.profiler.LimboJoinProfiler;
+import alix.common.data.file.UserFileManager;
 import alix.common.utils.AlixCommonUtils;
 import ua.nanit.limbo.NanoLimbo;
 import ua.nanit.limbo.connection.motd.MotdHandler;
@@ -18,8 +21,10 @@ import ua.nanit.limbo.protocol.packets.login.PacketConfigDisconnect;
 import ua.nanit.limbo.protocol.packets.login.PacketLoginAcknowledged;
 import ua.nanit.limbo.protocol.packets.login.PacketLoginStart;
 import ua.nanit.limbo.protocol.packets.login.disconnect.PacketLoginDisconnect;
+import ua.nanit.limbo.protocol.packets.login.options.PacketOptionsApplied;
 import ua.nanit.limbo.protocol.packets.status.PacketInStatusPing;
 import ua.nanit.limbo.protocol.packets.status.PacketStatusRequest;
+import ua.nanit.limbo.protocol.registry.State;
 import ua.nanit.limbo.protocol.snapshot.PacketSnapshot;
 import ua.nanit.limbo.server.LimboServer;
 import ua.nanit.limbo.server.Log;
@@ -38,6 +43,18 @@ public final class PacketHandler {
         if (Telemetry.ENABLED)
             TelemetryProfiler.PROFILER.onHandshake(conn.getChannel(), packet.getIntention().getId());
 
+        TimeOutAlgo.onHandshake(conn.getChannel());
+        var addrSock = AlixCommonUtils.getSocketAddress(conn.getChannel());
+        AdaptiveAnomalyDetector.onHandshake(addrSock.getAddress(), packet.getIntention().getId());
+
+        if (packet.getExtractedHost().equals(DomainUtils.INVALID_HOST)) {
+            if (packet.getNextState() == State.STATUS)
+                conn.close();
+            else
+                conn.sendPacketAndClose(INVALID_HOST_DISCONNECT);
+            return;
+        }
+
         conn.updateVersion(packet.getVersion());
         conn.updateState(packet.getNextState());
 
@@ -45,9 +62,6 @@ public final class PacketHandler {
         this.server.getIntegration().onHandshake(conn, packet);
 
         LimboJoinProfiler.update(conn.getChannel(), ConnectionStage.HANDSHAKE);
-
-        if (packet.getExtractedHost().equals(DomainUtils.INVALID_HOST))
-            conn.sendPacketAndClose(INVALID_HOST_DISCONNECT);
         //conn.setJoinedInfo(packet.getHost(), packet.getPort());
 
         //Log.debug("Pinged from %s [%s]", conn.getAddress(), conn.getClientVersion().toString());
@@ -86,6 +100,7 @@ public final class PacketHandler {
 
         LimboJoinProfiler.update(conn.getChannel(), ConnectionStage.STATUS_REQUEST);
         RegisteredConnectionAlgoImpl.onLoginStartOrStatusRequest(conn.getChannel(), conn.getAddress());
+        AdaptiveAnomalyDetector.onStatusRequest(conn.getAddress());
 
         if (MotdHandler.sendCachedResponse(conn))
             return;
@@ -191,6 +206,7 @@ public final class PacketHandler {
         }
 
         RegisteredConnectionAlgoImpl.onLoginStartOrStatusRequest(conn.getChannel(), addr);
+        AdaptiveAnomalyDetector.onLoginStart(addr, UserFileManager.hasName(packet.getUsername()));
 
         conn.sentLogin = true;
         conn.getFrameDecoder().stopResendCollection();
@@ -218,5 +234,9 @@ public final class PacketHandler {
         /*if (!conn.finishedConfig)
             throw NettySafety.INVALID_STATE;*/
         conn.spawnPlayer();
+    }
+
+    public void handle(ClientConnection conn, PacketOptionsApplied packetOptionsApplied) {
+        conn.onOptionsApplied();
     }
 }

@@ -1,6 +1,7 @@
 package ua.nanit.limbo.connection;
 
 import alix.common.antibot.algorithms.adaptive.AdaptiveAnomalyDetector;
+import alix.common.antibot.algorithms.any.types.TimeOutAlgo;
 import alix.common.connection.profiler.ConnectionStage;
 import alix.common.connection.profiler.LimboJoinProfiler;
 import alix.common.connection.timestamp.ClockSkew;
@@ -9,6 +10,7 @@ import alix.common.utils.other.annotation.OptimizationCandidate;
 import alix.common.utils.other.throwable.AlixException;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.wrapper.login.server.WrapperLoginServerApplyOptions;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelPipeline;
@@ -103,12 +105,12 @@ public final class ClientConnection {
             return;
 
         boolean transfer = useTransfer && this.clientVersion.moreOrEqual(Version.V1_20_5);
-        String host = this.handshakePacket.getExtractedHost(); //this.server.getIntegration().getServerIP();
-        int port = this.handshakePacket.getPort(); //this.server.getIntegration().getPort();
+        String host = this.handshakePacket.getTransferHost(); //this.server.getIntegration().getServerIP();
+        int port = this.handshakePacket.getTransferPort(); //this.server.getIntegration().getPort();
 
         var extraInfo = transfer ? (", re-transferring to " + host + ":" + port) : "";
         Log.info("Player " + this.gameProfile.getUsername() + "[" + this.getAddress().getHostAddress()
-                 + "] passed the antibot verification" + extraInfo);
+                + "] passed the antibot verification" + extraInfo);
 
         if (!verifyTheDud) {
             Log.warning("VERIFICATION NOT PERFORMED - DISABLED");
@@ -118,6 +120,7 @@ public final class ClientConnection {
         //UiiaiuiiiaiCat.cat(this);
 
         this.server.getIntegration().setHasCompletedCaptcha(this.getAddress(), this.gameProfile.getUsername());
+        AdaptiveAnomalyDetector.onVerified(this.getAddress());
         //Log.info("Brotha you got verified");
 
         if (transfer) {
@@ -126,7 +129,10 @@ public final class ClientConnection {
             //this.writeAndFlushPacket(new PacketPlayOutTransfer().setHost(host).setPort(port));
             //this.flush();
 
-            this.sendPacketAndClose(new PacketPlayOutTransfer().setHost(host).setPort(port));
+            this.sendPacketAndClose(new PacketPlayOutTransfer()
+                    .setHost(host)
+                    .setPort(port)
+                    .setProperties(this.handshakePacket.getTransferProperties()));
         } else this.sendPacketAndClose(REJOIN);
     }
 
@@ -191,7 +197,8 @@ public final class ClientConnection {
 
     public void setHandshakePacket(PacketHandshake handshakePacket) {
         this.handshakePacket = handshakePacket;
-        if (handshakePacket != null) this.channel.attr(PacketHandshake.HANDSHAKE_HOST).set(handshakePacket.getExtractedHost());
+        if (handshakePacket != null)
+            this.channel.attr(PacketHandshake.HANDSHAKE_HOST).set(handshakePacket.getExtractedHost());
     }
 
     public void ensureFirst() {
@@ -281,10 +288,11 @@ public final class ClientConnection {
         return clientVersion.moreOrEqual(Version.V1_20_2);
     }
 
+
     public void fireLoginSuccess() {
         LimboJoinProfiler.update(this.channel, ConnectionStage.FIRED_LOGIN_SUCCESS);
 
-        writeAndFlushPacket(PacketSnapshots.PACKET_LOGIN_SUCCESS);
+        this.writeLoginSuccess();
         server.getConnections().addConnection(this);
 
         // Preparing for configuration mode
@@ -294,6 +302,17 @@ public final class ClientConnection {
         }
 
         spawnPlayer();
+    }
+
+    private void writeLoginSuccess() {
+        //WrapperLoginClientOptionsApplied
+        byte options = this.duplexHandler.options;
+
+        var loginSuccess = PacketSnapshots.PACKET_LOGIN_SUCCESS_MAP.get(options);
+        if (loginSuccess == null)
+            throw new AlixException("Login success is null! - " + Integer.toBinaryString(options));
+
+        writeAndFlushPacket(loginSuccess);
     }
 
     public void spawnPlayer() {
@@ -388,6 +407,9 @@ public final class ClientConnection {
     }
 
     public void onLoginAcknowledgedReceived() {
+        if (this.clientVersion.moreOrEqual(Version.V26_4))
+            this.onOptionsApplied();
+
         updateState(State.CONFIGURATION);
 
         /*if (PacketSnapshots.PACKET_CONFIG_PLUGIN_MESSAGE != null)
@@ -451,6 +473,11 @@ public final class ClientConnection {
         writeAndFlushPacket(PacketSnapshots.PACKET_FINISH_CONFIGURATION);
     }
 
+    public <T extends PacketOut> void writePackets(T[] packets) {
+        for (T p : packets)
+            this.writePacket(p);
+    }
+
     public <T extends PacketOut> void writePackets(Iterable<T> packets) {
         packets.forEach(this::writePacket);
     }
@@ -492,6 +519,10 @@ public final class ClientConnection {
     }
 
     private void closeWith0(PacketOut packet) {
+        if (this.encoderState == State.STATUS && State.getState(packet) != State.STATUS) {
+            this.close();
+            return;
+        }
         this.duplexHandler.writeAndFlush(packet, this.channel.newPromise()).addListener(UnsafeCloseFuture.INSTANCE);
     }
 
@@ -548,7 +579,9 @@ public final class ClientConnection {
     private static final DisconnectPacket invalidPacket = DisconnectPacket.error("Invalid packet, Alix");
 
     public void closeInvalidPacket() {
-        AdaptiveAnomalyDetector.onInvalidPacket();
+        var addrSock = AlixCommonUtils.getSocketAddress(this.channel);
+        AdaptiveAnomalyDetector.onInvalidPacket(addrSock != null ? addrSock.getAddress() : null);
+        TimeOutAlgo.markExpectedClose(this.channel);
         invalidPacket.disconnect(this);
     }
 
@@ -562,9 +595,19 @@ public final class ClientConnection {
         return this.decoderState;
     }
 
-    public void setCipher(CipherHandler cipher) {
+    public void setCipher(CipherHandler cipher, boolean immediate) {
+        if (cipher == null)
+            return;
+
+        this.duplexHandler.options |= WrapperLoginServerApplyOptions.FLAG_ENCRYPTION;
+
         this.duplexHandler.setCipher(cipher);
         this.frameDecoder.setCipher(cipher);
+
+        if (!immediate && this.clientVersion.moreOrEqual(Version.V26_4))
+            return;
+
+        this.getDuplexHandler().enableCipher0();
     }
 
     public void close() {
@@ -574,6 +617,15 @@ public final class ClientConnection {
 
     public void write(ByteBuf buf) {
         PacketUtils.unsafeWrite(this.channel, buf);
+    }
+
+    public void onOptionsApplied() {
+        var options = this.duplexHandler.options;
+        if ((options & WrapperLoginServerApplyOptions.FLAG_COMPRESSION) != 0)
+            this.duplexHandler.enableCompression0();
+
+        if ((options & WrapperLoginServerApplyOptions.FLAG_ENCRYPTION) != 0)
+            this.duplexHandler.enableCipher0();
     }
 
     /*public void setAddress(String host) {

@@ -43,7 +43,7 @@ public final class PacketUtils {
     }
 
     @SneakyThrows
-    public static void validateOut(ByteBuf out, CipherHandler cipher, CompressionHandler compress, State.PacketRegistry mappings, Version version) {
+    public static void validateOut(Class<? extends Packet> clazz, State encoderState, ByteBuf out, CipherHandler cipher, CompressionHandler compress, State.PacketRegistry mappings, Version version) {
         if (out.readerIndex() != 0)
             throw new AlixError();
 
@@ -51,11 +51,11 @@ public final class PacketUtils {
             debugBytes(out);
 
         //ByteBuf copy = out.copy();
-        decode(out.copy(), cipher, compress, mappings, version);
+        decode(clazz, encoderState, out.copy(), cipher, compress, mappings, version);
         //out.readerIndex(0);
     }
 
-    public static void decode(ByteBuf buf, CipherHandler cipher, CompressionHandler compress, State.PacketRegistry mappings, Version version) throws Exception {
+    public static void decode(Class<? extends Packet> clazz, State encoderState, ByteBuf buf, CipherHandler cipher, CompressionHandler compress, State.PacketRegistry mappings, Version version) throws Exception {
         //We cannot decrypt our own packets
         //ByteBuf decrypted = CipherHandler.decrypt(buf, cipher);
         ByteBuf decrypted = buf;
@@ -63,11 +63,15 @@ public final class PacketUtils {
         //PacketUtils.debugBytes(decrypted);
 
         int packetLen = FastNettyUtils.readVarInt(decrypted);
-        ByteBuf decompressed = CompressionHandler.decompress(decrypted, compress);
+        //Self-validation decodes our own outbound packet, so inbound client allocation limits do not apply
+        ByteBuf decompressed = CompressionHandler.decompress(decrypted, compress, false);
 
         Packet packet = PacketDecoder.decode(decompressed, mappings, version, null);
-        if (packet == null)
-            throw new AlixError("No packet mapped");
+        if (packet == null) {
+            Log.error("No packet mapped: " + clazz.getSimpleName() + " packet state=" + State.getState0(clazz) + " encoder state=" + encoderState);
+            decompressed.release();
+            return;
+        }
 
         //the outgoing packet does not have a decode method impl
         if (decompressed.writerIndex() > 0 && decompressed.readerIndex() == 0) {

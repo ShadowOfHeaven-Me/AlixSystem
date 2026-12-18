@@ -1,5 +1,6 @@
 package alix.common.utils.collections.list;
 
+import alix.common.connection.vpn.IPInfo;
 import alix.common.utils.other.throwable.AlixException;
 
 import java.lang.invoke.MethodHandles;
@@ -23,9 +24,9 @@ public final class AtomicArrayUtil {
         }
     }
 
-    public static Object getElement(Object[] a, int i) {
+    public static <T> T getElement(T[] a, int i) {
         try {
-            return varHandleObj.getVolatile(a, i);
+            return (T) varHandleObj.getVolatile(a, i);
         } catch (Throwable e) {
             throw new AlixException(e);
         }

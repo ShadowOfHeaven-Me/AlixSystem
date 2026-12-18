@@ -1,6 +1,6 @@
 package alix.common.connection.filters;
 
-import alix.common.connection.vpn.ProxyCheckManager;
+import alix.common.connection.vpn.proxy.ProxyCheckManager;
 import alix.common.data.file.AllowListFileManager;
 import alix.common.messages.Messages;
 import alix.common.utils.config.ConfigProvider;
@@ -15,13 +15,12 @@ public final class AntiVPN {
     private static final boolean isEnabled = ConfigProvider.config.getBoolean("anti-vpn");
     public static final AntiVPN INSTANCE = new AntiVPN();
     public static final String antiVpnMessage = Messages.get("anti-vpn");
-    private final ProxyCheckManager proxyCheck = ProxyCheckManager.INSTANCE;
 
     private AntiVPN() {
     }
 
     void disallowJoin0(Channel channel, InetAddress ip, String strAddress, Consumer<Boolean> isProxy) {
-        this.proxyCheck.isProxy(channel, ip, strAddress, isProxy);
+        ProxyCheckManager.isProxy(channel, ip, strAddress, isProxy);
     }
 
     public static void disallowJoin(Channel channel, InetAddress ip, String name, Consumer<Boolean> isProxy) {

@@ -127,17 +127,17 @@ public final class AlixInterceptor {
                     channel.unsafe().closeForcibly();
                     return;
                 }
+                if (Telemetry.ENABLED && channel instanceof EpollSocketChannel epoll)
+                    TelemetryProfiler.PROFILER.onConnection(epoll.fd().intValue(), null);
+
                 //RATE_LIMITED/FIREWALLED both mean this specific connection shouldn't proceed either - see
                 //LimboIntegration#onProxyAddress's matching comment.
-                //
-                //Weighted, not the plain 1-arg overload - see LimboIntegration#connectionWeight()'s docs.
-                if (AntiBotStatistics.INSTANCE.incrementConnections(address, LimboIntegration.connectionWeight(channel)) != ConnectionVerdict.ALLOWED) {
+                if (AntiBotStatistics.INSTANCE.incrementConnections(address, channel) != ConnectionVerdict.ALLOWED) {
+                    if (Telemetry.ENABLED && channel instanceof EpollSocketChannel)
+                        TelemetryProfiler.removeClosed(channel);
                     channel.unsafe().closeForcibly();
                     return;
                 }
-
-                if (Telemetry.ENABLED && channel instanceof EpollSocketChannel epoll)
-                    TelemetryProfiler.PROFILER.onConnection(epoll.fd().intValue(), null);
             }
 
             ChannelConfig config = channel.config();

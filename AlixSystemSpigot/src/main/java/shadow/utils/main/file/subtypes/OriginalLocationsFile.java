@@ -19,7 +19,7 @@ public final class OriginalLocationsFile extends FileManager {
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         String[] a = line.split("\\|", 2);
         this.map.put(UUID.fromString(a[0]), SavableLocation.fromStringOrSpawnIfAbsent(a[1]));
     }

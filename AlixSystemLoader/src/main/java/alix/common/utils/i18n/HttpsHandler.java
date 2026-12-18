@@ -45,6 +45,75 @@ public final class HttpsHandler {
         }
     }
 
+    public record JsonResponse(JsonElement element, String failureReason) {
+    }
+
+    /**
+     * Fetches and parses JSON from {@code urlLink}, capturing HTTP status/body or exception details
+     * when {@code includeFailureReason} is {@code true}.
+     */
+    public static JsonResponse readJsonResponse(String urlLink, boolean includeFailureReason) {
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL(urlLink);
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            int statusCode = connection.getResponseCode();
+            if (statusCode == HttpURLConnection.HTTP_OK) {
+                try (InputStream inputStream = connection.getInputStream()) {
+                    JsonElement out = new JsonParser().parse(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+                    if (out == null) {
+                        return new JsonResponse(null, includeFailureReason ? "empty response body (HTTP 200)" : null);
+                    }
+                    return new JsonResponse(out, null);
+                }
+            }
+            if (!includeFailureReason) {
+                return new JsonResponse(null, null);
+            }
+            String statusMsg = connection.getResponseMessage();
+            String errorBody = readSnippet(connection.getErrorStream(), 256);
+            StringBuilder reason = new StringBuilder("HTTP ").append(statusCode);
+            if (statusMsg != null && !statusMsg.isEmpty()) {
+                reason.append(' ').append(statusMsg);
+            }
+            if (errorBody != null && !errorBody.isEmpty()) {
+                reason.append(": ").append(errorBody);
+            }
+            return new JsonResponse(null, reason.toString());
+        } catch (Exception e) {
+            if (!includeFailureReason) {
+                return new JsonResponse(null, null);
+            }
+            String msg = e.getMessage();
+            return new JsonResponse(null, e.getClass().getSimpleName() + (msg != null && !msg.isEmpty() ? ": " + msg : ""));
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static String readSnippet(InputStream stream, int maxChars) {
+        if (stream == null) return null;
+        try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+            char[] buf = new char[Math.min(maxChars, 256)];
+            StringBuilder sb = new StringBuilder();
+            int read;
+            boolean truncated = false;
+            while (sb.length() < maxChars && (read = reader.read(buf, 0, Math.min(buf.length, maxChars - sb.length()))) != -1) {
+                sb.append(buf, 0, read);
+            }
+            if (sb.length() >= maxChars && reader.read() != -1) {
+                truncated = true;
+            }
+            String collapsed = sb.toString().replaceAll("\\s+", " ").trim();
+            if (collapsed.isEmpty()) return null;
+            return truncated ? collapsed + "..." : collapsed;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     public static String getHtmlResponse(String uri) {
         try {
             URL url = new URL(uri);

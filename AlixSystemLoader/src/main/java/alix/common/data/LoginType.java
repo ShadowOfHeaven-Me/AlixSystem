@@ -9,7 +9,8 @@ public enum LoginType {
 
     COMMAND,
     PIN,
-    ANVIL;
+    ANVIL,
+    DIALOG;
 
     public static LoginType from(String t, boolean config) {
         return from(t, config, true);
@@ -34,6 +35,8 @@ public enum LoginType {
                     return COMMAND;
                 }
                 return PIN;
+            case "DIALOG":
+                return DIALOG;
             default:
                 if (config)
                     AlixCommonMain.logWarning("Invalid login type in config: '" + config + "'! Defaulting to 'COMMAND'!");

@@ -22,6 +22,8 @@ public final class AlixMaterials {
     public static final ConstItem IRON_BARS = make("IRON_BARS", "IRON_FENCE");
     //Command block
     public static final ConstItem COMMAND_BLOCK = make("COMMAND_BLOCK", "COMMAND");
+    //Writable book
+    public static final ConstItem WRITABLE_BOOK = make("WRITABLE_BOOK", "BOOK_AND_QUILL");
 
     public static boolean isAir(Material m) {
         if (m == null) return false;//right?

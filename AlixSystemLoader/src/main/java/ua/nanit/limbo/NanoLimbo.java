@@ -15,7 +15,7 @@ public final class NanoLimbo {
     //https://github.com/Nan1t/NanoLimbo
 
     //keep this val first, per verifyNotDebug0()
-    public static final boolean debugMode = false;
+    public static final boolean debugMode = true;
 
     //debugMode ? !val : val
     private static boolean of(boolean val) {
@@ -25,9 +25,11 @@ public final class NanoLimbo {
     private static final SnapshotEncodeStrategy STRATEGY = SnapshotEncodeStrategy.RUNTIME_CACHE;
     //@DebugOnly
     @DebugOnly(false)
-    public static final boolean broadcastInvalidPacketFireWallStackTraces = false;
+    public static final boolean broadcastInvalidPacketFireWallStackTraces = of(false);
+    @DebugOnly(false)
+    public static final boolean debugPacketLen = true;
     @DebugOnly(true)
-    public static final boolean suppressInvalidPackets = true;//of(true);
+    public static final boolean suppressInvalidPackets = of(true);
     @DebugOnly(false)
     public static final boolean debugCipher = false;//of(false);
     @DebugOnly(false)

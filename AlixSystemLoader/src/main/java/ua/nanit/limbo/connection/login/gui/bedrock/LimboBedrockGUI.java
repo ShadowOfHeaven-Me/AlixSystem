@@ -4,11 +4,14 @@ import alix.common.data.LoginType;
 import alix.common.messages.Messages;
 import org.geysermc.cumulus.form.CustomForm;
 import org.geysermc.cumulus.response.CustomFormResponse;
+import org.geysermc.floodgate.api.FloodgateApi;
 import org.geysermc.floodgate.api.player.FloodgatePlayer;
+import org.geysermc.geyser.api.GeyserApi;
 import ua.nanit.limbo.connection.ClientConnection;
 import ua.nanit.limbo.connection.login.LoginState;
 import ua.nanit.limbo.connection.login.gui.LimboGUI;
 import ua.nanit.limbo.connection.pipeline.PacketDuplexHandler;
+import ua.nanit.limbo.integration.LimboIntegration;
 
 import static ua.nanit.limbo.connection.login.LoginState.registerPasswordsDoNotMatchMessagePacket;
 import static ua.nanit.limbo.connection.login.LoginState.requirePasswordRepeatInRegister;
@@ -114,7 +117,13 @@ public final class LimboBedrockGUI implements LimboGUI {
     }
 
     private void open() {
-        this.player.sendForm(this.form);
+        //avoid linkage error
+        if (LimboIntegration.GEYSER_UTIL.isGeyserPresent()) {
+            GeyserApi.api().sendForm(this.player.getCorrectUniqueId(), this.form);
+            return;
+        }
+        FloodgateApi.getInstance().sendForm(this.player.getCorrectUniqueId(), this.form);
+        //this.player.sendForm(this.form);
     }
 
     @Override

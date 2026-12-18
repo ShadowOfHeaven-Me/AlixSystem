@@ -17,7 +17,7 @@ public final class PacketConfigInResourcePackResponse extends InRetrooperPacket<
     @Override
     public void handle(ClientConnection conn, LimboServer server) {
         if (!NanoLimbo.enableFingerprinting)
-            throw NettySafety.INVALID_PACKET;
+            throw NettySafety.INVALID_PACKET.correctStack();
 
         Log.error("result=" + this.wrapper().getResult());
         //conn.finishConfig();

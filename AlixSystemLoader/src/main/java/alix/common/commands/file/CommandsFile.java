@@ -1,11 +1,11 @@
 package alix.common.commands.file;
 
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 
 import java.io.File;
 import java.util.*;
 
-public final class CommandsFile extends AlixFileManager {
+public final class CommandsFile extends AlixFileManager implements AlixUtf8File {
 
     private final Set<String> loginCommands = new HashSet<>();//Set for fast #contains
     private final Map<String, AlixCommandInfo> alixCommands = new HashMap<>();
@@ -16,7 +16,7 @@ public final class CommandsFile extends AlixFileManager {
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         String[] a = line.replaceAll(" ", "").split(":");
 
         //Main.logInfo("Line: " + line + " array: " + Arrays.toString(a));

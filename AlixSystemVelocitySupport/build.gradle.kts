@@ -81,17 +81,49 @@ tasks.shadowJar {
     archiveBaseName.set("AlixVelocity")
     archiveClassifier.set("")//w pizde z z tym "-all" suffixem
     val prefix = "alix.libs"
-    relocate("io.github.retrooper.packetevents", "$prefix.io.github.retrooper.packetevents")
-    relocate("com.github.retrooper.packetevents", "$prefix.com.github.retrooper.packetevents")
-    //relocate("net.kyori", "$prefix.net.kyori")
-    relocate("com.alessiodp.libby", "$prefix.com.alessiodp.libby")
-    //See AlixSystemSpigot/build.gradle.kts's shadowJar block for why these are relocated (unrelocated
-    //JDBC/pool classes trip other plugins' unrelocated-library stability warnings, e.g. LibertyBans') and
-    //why mergeServiceFiles()/duplicatesStrategy below are needed alongside it (otherwise one of the two
-    //drivers' META-INF/services/java.sql.Driver entry silently gets dropped instead of merged).
-    relocate("org.mariadb.jdbc", "$prefix.org.mariadb.jdbc")
-    relocate("org.postgresql", "$prefix.org.postgresql")
-    relocate("com.zaxxer.hikari", "$prefix.com.zaxxer.hikari")
+    val relocations = listOf(
+        "io.github.retrooper.packetevents",
+        "com.github.retrooper.packetevents",
+        //relocate("net.kyori", "$prefix.net.kyori") - Velocity exposes Adventure in its API
+        "com.alessiodp.libby",
+        //See AlixSystemSpigot/build.gradle.kts's shadowJar block for why these are relocated (unrelocated
+        //JDBC/pool classes trip other plugins' unrelocated-library stability warnings, e.g. LibertyBans') and
+        //why mergeServiceFiles()/duplicatesStrategy below are needed alongside it (otherwise one of the two
+        //drivers' META-INF/services/java.sql.Driver entry silently gets dropped instead of merged).
+        "org.mariadb.jdbc",
+        "org.postgresql",
+        "com.zaxxer.hikari",
+        "com.github.benmanes.caffeine",
+        "org.jspecify",
+        "com.google.errorprone",
+        "com.google.zxing",
+        "com.beust",
+        "com.github.jaiimageio",
+        "de.taimos",
+        "com.nepxion",
+        "com.taobao",
+        "org.apache.commons",
+        "com.sun.mail",
+        "com.sun.activation",
+        "javax.mail",
+        "javax.activation",
+        "at.favre.lib",
+        "org.objectweb.asm",
+        "net.bytebuddy",
+        "org.roaringbitmap",
+        "org.checkerframework",
+        "org.jetbrains",
+        "org.intellij"
+    )
+    for (s in relocations) {
+        relocate(s, "$prefix.$s")
+    }
+    dependencies {
+        //Velocity provides net.kyori (Adventure) and org.slf4j at runtime and exposes them in its API
+        //(VelocityAlixMain injects org.slf4j.Logger; VelocityServer/VelocityConnectionFilter pass Adventure Component).
+        //exclude(dependency("net.kyori:.*"))
+        exclude(dependency("org.slf4j:.*"))
+    }
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
     mergeServiceFiles()
     eachFile {
@@ -99,10 +131,19 @@ tasks.shadowJar {
             this.duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
 
+    filesMatching(listOf("META-INF/mailcap", "META-INF/mailcap.default", "META-INF/javamail.default.providers")) {
+        filter { line ->
+            line.replace("com.sun.mail.", "$prefix.com.sun.mail.")
+                .replace("com.sun.activation.", "$prefix.com.sun.activation.")
+        }
+    }
+
     //if (!isUber)
     minimize {
         exclude(dependency("org.mariadb.jdbc:mariadb-java-client:.*"))
         exclude(dependency("org.postgresql:postgresql:.*"))
+        //Caffeine loads cache implementations (e.g. SSMSW) via MethodHandles.Lookup.findClass at runtime.
+        exclude(dependency("com.github.ben-manes.caffeine:caffeine:.*"))
     }
 }
 
@@ -153,7 +194,7 @@ dependencies {
         }
     }*/
     //velocity already uses caffeine
-    compileOnly("com.github.ben-manes.caffeine:caffeine:3.2.0")
+    //compileOnly("com.github.ben-manes.caffeine:caffeine:3.2.0")
 
     compileOnly("org.projectlombok:lombok:1.18.48")
     annotationProcessor("org.projectlombok:lombok:1.18.48")

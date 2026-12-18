@@ -9,7 +9,9 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelPromise;
 import ua.nanit.limbo.NanoLimbo;
+import ua.nanit.limbo.connection.pipeline.PacketDuplexHandler;
 import ua.nanit.limbo.protocol.packets.PacketUtils;
+import ua.nanit.limbo.protocol.registry.State;
 import ua.nanit.limbo.server.Log;
 
 import java.net.InetAddress;
@@ -75,12 +77,20 @@ public final class RegisteredConnectionAlgoImpl {
 
     public static void close(Channel channel, ByteBuf buf) {
         LimboJoinProfiler.update(channel, ConnectionStage.CLOSE_INVOKED);
+        boolean registered = channel.isRegistered();
+        var duplex = channel.pipeline().get(PacketDuplexHandler.class);
+        if (duplex != null && duplex.getConnection().getEncoderState() == State.STATUS) {
+            if (registered)
+                channel.close();
+            else
+                closeForcibly(channel);
+            return;
+        }
+
         var promise = channel.newPromise();
 
         PacketUtils.unsafeWrite(channel, buf, promise);
         channel.unsafe().flush();
-
-        boolean registered = channel.isRegistered();
 
         if (registered)
             safeClose(channel, promise);

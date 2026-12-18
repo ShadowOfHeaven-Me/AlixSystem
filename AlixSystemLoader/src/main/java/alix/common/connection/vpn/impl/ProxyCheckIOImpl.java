@@ -1,37 +1,42 @@
 package alix.common.connection.vpn.impl;
 
-import alix.common.connection.vpn.CheckResultHolder;
+import alix.common.connection.vpn.check.CheckResultHolder;
 import alix.common.connection.vpn.IPInfo;
-import alix.common.connection.vpn.ProxyCheck;
-import alix.common.connection.vpn.ProxyType;
+import alix.common.connection.vpn.proxy.ProxyCheck;
+import alix.common.connection.vpn.proxy.ProxyCheckType;
+import alix.common.connection.vpn.proxy.ProxyType;
 import alix.common.connection.vpn.utils.DailyUTCRateLimiter;
 import alix.common.connection.vpn.utils.RateLimiter;
+import alix.common.utils.file.managers.RateLimitersFileManager;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 public final class ProxyCheckIOImpl implements ProxyCheck {
 
     // ProxyCheck explicitly requests a cap of 100/day on the free tier, resetting at UTC 0:00
-    private final RateLimiter rateLimiter = new DailyUTCRateLimiter(100);
+    private final RateLimiter rateLimiter = RateLimitersFileManager.register(this.type(), new DailyUTCRateLimiter(100));
 
     @Override
     public CheckResultHolder isProxy(String address) {
-        if (!rateLimiter.tryAcquire()) return CheckResultHolder.UNAVAILABLE;
+        if (!rateLimiter.tryAcquire())
+            return CheckResultHolder.unavailable("local daily rate limit exceeded (100/day)");
 
-        JsonElement out = ProxyCheck.getResponse("https://proxycheck.io/v3/" + address);
-        if (out == null || !out.isJsonObject()) return CheckResultHolder.UNAVAILABLE;
+        ProxyCheck.JsonObjectResult res = ProxyCheck.fetchJsonObject("https://proxycheck.io/v3/" + address);
+        if (!res.isSuccess())
+            return CheckResultHolder.unavailable(res.failureReason());
 
-        JsonObject root = out.getAsJsonObject();
+        JsonObject root = res.json();
 
         if (!ProxyCheck.has(root, "status") || !"ok".equalsIgnoreCase(root.get("status").getAsString())) {
-            return CheckResultHolder.UNAVAILABLE;
+            return CheckResultHolder.unavailable(() -> "unexpected status in response: " + ProxyCheck.summarize(root));
         }
 
         JsonElement ipElement = root.get(address);
-        if (ipElement == null || !ipElement.isJsonObject()) return CheckResultHolder.UNAVAILABLE;
+        if (ipElement == null || !ipElement.isJsonObject())
+            return CheckResultHolder.unavailable(() -> "missing or non-object IP entry '" + address + "' in response: " + ProxyCheck.summarize(root));
 
         JsonObject ipObj = ipElement.getAsJsonObject();
-        IPInfo.Builder builder = new IPInfo.Builder(address, "proxycheck.io (v3)");
+        IPInfo.Builder builder = new IPInfo.Builder(address, this.type());
 
         // 1. Network / ISP
         if (ipObj.has("network") && ipObj.get("network").isJsonObject()) {
@@ -90,5 +95,10 @@ public final class ProxyCheckIOImpl implements ProxyCheck {
 
         IPInfo info = builder.build();
         return proxyFlag ? CheckResultHolder.proxy(info) : CheckResultHolder.nonProxy(info);
+    }
+
+    @Override
+    public ProxyCheckType type() {
+        return ProxyCheckType.PROXY_CHECK_IO;
     }
 }

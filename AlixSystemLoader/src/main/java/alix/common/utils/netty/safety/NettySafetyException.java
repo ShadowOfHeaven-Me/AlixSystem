@@ -21,4 +21,9 @@ public final class NettySafetyException extends RuntimeException {
     static NettySafetyException of(String reason) {
         return new NettySafetyException(reason);
     }
+
+    public NettySafetyException correctStack() {
+        this.fillInStackTrace();
+        return this;
+    }
 }

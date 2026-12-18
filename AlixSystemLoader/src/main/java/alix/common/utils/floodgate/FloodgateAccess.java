@@ -19,8 +19,8 @@ final class FloodgateAccess {
     private static final AttributeKey<FloodgatePlayer> floodgate_player = AttributeKey.valueOf("floodgate-player");
 
     @Nullable
-    public static FloodgatePlayer getBedrockPlayer(Player player) {
-        return FloodgateApi.getInstance().getPlayer(player.getUniqueId());
+    public static FloodgatePlayer getBedrockPlayer(UUID uuid) {
+        return FloodgateApi.getInstance().getPlayer(uuid);
     }
 
     @Nullable

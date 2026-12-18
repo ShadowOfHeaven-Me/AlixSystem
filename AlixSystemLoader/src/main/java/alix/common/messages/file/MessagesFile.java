@@ -1,14 +1,14 @@
 package alix.common.messages.file;
 
 import alix.common.AlixCommonMain;
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 import alix.common.utils.formatter.AlixFormatter;
 
 import java.io.File;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class MessagesFile extends AlixFileManager {
+public final class MessagesFile extends AlixFileManager implements AlixUtf8File {
 
     private final Map<String, String> map;
 
@@ -18,7 +18,7 @@ public final class MessagesFile extends AlixFileManager {
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         //String r = line.replaceAll("\"", "");//no need, as it isn't a Yaml file anymore
         if (line.trim().startsWith("#")) return;//comment line, e.g. an explanatory header in messages.properties - not a message key
         try {

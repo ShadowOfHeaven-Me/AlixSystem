@@ -78,17 +78,17 @@ public final class ServerChannelInitializer extends ChannelInboundHandlerAdapter
                 channel.unsafe().closeForcibly();
                 return;
             }
+            if (Telemetry.ENABLED && channel instanceof EpollSocketChannel epoll)
+                TelemetryProfiler.PROFILER.onConnection(epoll.fd().intValue(), null);
+
             //RATE_LIMITED/FIREWALLED both mean this specific connection shouldn't proceed either - see
             //LimboIntegration#onProxyAddress's matching comment (AlixSystemLoader).
-            //
-            //Weighted, not the plain 1-arg overload - see AlixInterceptor's matching Spigot comment.
-            if (AntiBotStatistics.INSTANCE.incrementConnections(address, LimboIntegration.connectionWeight(channel)) != ConnectionVerdict.ALLOWED) {
+            if (AntiBotStatistics.INSTANCE.incrementConnections(address, channel) != ConnectionVerdict.ALLOWED) {
+                if (Telemetry.ENABLED && channel instanceof EpollSocketChannel)
+                    TelemetryProfiler.removeClosed(channel);
                 channel.unsafe().closeForcibly();
                 return;
             }
-
-            if (Telemetry.ENABLED && channel instanceof EpollSocketChannel epoll)
-                TelemetryProfiler.PROFILER.onConnection(epoll.fd().intValue(), null);
         }
 
         AlixVelocityLimbo.initChannel(channel, PROXY_PROTOCOL);

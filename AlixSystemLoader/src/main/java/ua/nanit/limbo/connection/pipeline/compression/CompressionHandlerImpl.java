@@ -85,13 +85,13 @@ final class CompressionHandlerImpl implements CompressionHandler {
     }
 
     @Override
-    public ByteBuf decompress(ByteBuf in) throws Exception {
+    public ByteBuf decompress(ByteBuf in, boolean validate) throws Exception {
         if (!in.isReadable()) return null;
 
         int length = FastNettyUtils.readVarInt(in);
         if (length == 0) return in;//uncompressed
 
-        NettySafety.validateUserInputBufAlloc(length);
+        if (validate) NettySafety.validateUserInputBufAlloc(length);
         return this.impl.decompress0(in, length);
     }
 

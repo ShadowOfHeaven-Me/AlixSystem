@@ -2,6 +2,7 @@ package alix.common.utils.file;
 
 
 import alix.common.AlixCommonMain;
+import alix.common.database.ThrowableConsumer;
 import alix.common.utils.AlixCommonUtils;
 import alix.common.utils.other.throwable.AlixError;
 import alix.common.utils.other.throwable.AlixException;
@@ -127,18 +128,6 @@ public abstract class AlixFileManager {
     }
 
     public static <K, V> void writeKeyAndVal(File file, Map<K, V> map, String separator, Predicate<V> shouldSave, Function<K, String> keyFormatter, Function<V, String> valueFormatter) throws IOException {
-        /*try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(file.toPath()), CHARSET))) {
-
-            Function<V, String> valueFormatter0 = valueFormatter == null ? V::toString : valueFormatter;
-            Function<K, String> keyFormatter0 = keyFormatter == null ? K::toString : keyFormatter;
-            Predicate<V> shouldSave0 = shouldSave == null ? v -> true : shouldSave;//assume all entries should be saved if not specified
-
-            for (Map.Entry<K, V> e : map.entrySet()) {
-                if (!shouldSave0.test(e.getValue())) continue;
-                writer.write(keyFormatter0.apply(e.getKey()) + separator + valueFormatter0.apply(e.getValue()));
-                writer.newLine();
-            }
-        }*/
         var sb = new StringBuilder(map.size() << 6);//best guess
         var ls = System.lineSeparator();
 
@@ -159,7 +148,6 @@ public abstract class AlixFileManager {
                 ex.printStackTrace();
                 //continue;
             }
-
         }
 
         writeAtomic(file.toPath(), sb.toString());
@@ -206,11 +194,9 @@ public abstract class AlixFileManager {
         }
     }
 
-    private static void doWrite0(Path target, String src) {
+    private static void doWrite0(Path target, String src) throws IOException {
         try (var writer = Files.newBufferedWriter(target, CHARSET)) {
             writer.write(src);
-        } catch (IOException e) {
-            throw new AlixException(e);
         }
     }
 
@@ -242,7 +228,8 @@ public abstract class AlixFileManager {
     public static File writeJarCompiledFileIntoDest(File copyInto, String s) {
         Class<?> clazz = AlixCommonMain.MAIN_CLASS_INSTANCE.getClass();
         File parent = copyInto.getParentFile();
-        if (parent != null) parent.mkdirs();//ensure any subdirectories (e.g. for namespaced/nested resources such as language files) exist before creating the file
+        if (parent != null)
+            parent.mkdirs();//ensure any subdirectories (e.g. for namespaced/nested resources such as language files) exist before creating the file
         copyInto.createNewFile();
 
         boolean written = writeJarCompiledFileIntoDest(copyInto, clazz.getResourceAsStream(s)) != null;
@@ -306,16 +293,13 @@ public abstract class AlixFileManager {
     public static File getPluginFile(String fileName, FileType type) {
         String path = AlixCommonMain.MAIN_CLASS_INSTANCE.getDataFolderPath().toAbsolutePath().toString();
 
-        switch (type) {
-            case SECRET:
-                return getPluginFileInFolder(SECRETS_FOLDER, fileName);
-            case INTERNAL:
-                return getPluginFileInFolder(INTERNAL_FOLDER, fileName);
-            case CONFIG:
-                return new File(path + File.separator + fileName);//return the default file path if the file is not an internal one
-            default:
-                throw new AlixError("Invalid: " + type);
-        }
+        return switch (type) {
+            case SECRET -> getPluginFileInFolder(SECRETS_FOLDER, fileName);
+            case INTERNAL -> getPluginFileInFolder(INTERNAL_FOLDER, fileName);
+            case CONFIG ->
+                    new File(path + File.separator + fileName);//return the default file path if the file is not an internal one
+            default -> throw new AlixError("Invalid: " + type);
+        };
     }
 
     private static File getPluginFileInFolder(File folder, String fileName) {
@@ -350,8 +334,6 @@ public abstract class AlixFileManager {
         }
     }
 
-    protected abstract void loadLine(String line);
-
     public final File getFile() {
         return file;
     }
@@ -379,27 +361,33 @@ public abstract class AlixFileManager {
         }
     }
 
+    public void loadBinary(ThrowableConsumer<DataInputStream, IOException> consumer) {
+        if (file.length() == 0) return;
+        try (var in = new DataInputStream(new BufferedInputStream(new FileInputStream(file), 65536))) {
+            consumer.accept(in);
+        } catch (IOException e) {
+            throw new AlixException("Failed to load '" + file.getName() + "' file!", e);
+        }
+    }
+
     public void load() throws IOException {
         this.load(false);
     }
 
     public void load(boolean acceptEmpty) throws IOException {
-        readLines(file, this::loadLine, acceptEmpty);
+        if (!(this instanceof AlixUtf8File utf8File))
+            throw new AlixError("Cannot load non-utf8 file as utf8");
+
+        readLines(file, utf8File::loadLine, acceptEmpty);
     }
 
-    /*protected void loadSingularValue() {
-        try {
-            DataInputStream stream = new DataInputStream(Files.newInputStream(file.toPath()));
-            BufferedReader reader = new BufferedReader(new InputStreamReader(stream));
-
-            loadLine(reader.readLine());
-
-            reader.close();
-            stream.close();
+    public void writeBinary(ThrowableConsumer<DataOutputStream, IOException> consumer) {
+        try (var out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file), 65536))) {
+            consumer.accept(out);
         } catch (IOException e) {
-            e.printStackTrace();
+            throw new AlixException("Failed to save the '" + file.getName() + "' file!", e);
         }
-    }*/
+    }
 
     public <K, V> void saveKeyAndVal(Map<K, V> map, String separator) throws IOException {
         this.saveKeyAndVal(map, separator, null);

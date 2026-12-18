@@ -28,7 +28,7 @@ public class PluginYamlFile extends FileManager {
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         index++;
         if (!commandsPrefix) {
             lines.add(line);

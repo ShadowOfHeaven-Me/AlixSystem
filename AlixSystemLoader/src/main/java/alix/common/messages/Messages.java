@@ -3,7 +3,7 @@ package alix.common.messages;
 import alix.common.AlixCommonMain;
 import alix.common.messages.file.MessagesFile;
 import alix.common.messages.file.extracted.ExtractedMessages;
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 import alix.common.utils.formatter.AlixFormatter;
 import alix.common.utils.other.throwable.AlixError;
 

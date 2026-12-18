@@ -15,6 +15,7 @@ import alix.common.messages.Messages;
 import alix.common.scheduler.AlixScheduler;
 import alix.common.utils.config.ConfigParams;
 import alix.common.utils.file.managers.IpsCacheFileManager;
+import alix.common.utils.file.managers.RateLimitersFileManager;
 import alix.common.utils.multiengine.ban.BukkitBanList;
 import com.github.retrooper.packetevents.protocol.player.User;
 import io.netty.channel.Channel;
@@ -243,6 +244,7 @@ public final class OfflineExecutors extends UniversalExecutors {
         OriginalLocationsManager.onAsyncSave();
         FireWallManager.onAsyncSave();
         IpsCacheFileManager.save();
+        RateLimitersFileManager.save();
         UserTokensFileManager.save();
         UserRecoveryCodesFileManager.save();
         AllowListFileManager.save();

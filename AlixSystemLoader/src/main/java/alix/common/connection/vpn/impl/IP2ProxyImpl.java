@@ -1,33 +1,37 @@
 package alix.common.connection.vpn.impl;
 
-import alix.common.connection.vpn.CheckResultHolder;
+import alix.common.connection.vpn.check.CheckResultHolder;
 import alix.common.connection.vpn.IPInfo;
-import alix.common.connection.vpn.ProxyCheck;
-import alix.common.connection.vpn.ProxyType;
+import alix.common.connection.vpn.proxy.ProxyCheck;
+import alix.common.connection.vpn.proxy.ProxyCheckType;
+import alix.common.connection.vpn.proxy.ProxyType;
 import alix.common.connection.vpn.utils.DailyUTCRateLimiter;
 import alix.common.connection.vpn.utils.RateLimiter;
-import com.google.gson.JsonElement;
+import alix.common.utils.file.managers.RateLimitersFileManager;
 import com.google.gson.JsonObject;
 
 public final class IP2ProxyImpl implements ProxyCheck {
 
     // IP2Location unauthenticated limit is 1,000 queries per day, resets at 0:00 UTC
-    private final RateLimiter rateLimiter = new DailyUTCRateLimiter(1000);
+    private final RateLimiter rateLimiter = RateLimitersFileManager.register(this.type(), new DailyUTCRateLimiter(1000));
 
     @Override
     public CheckResultHolder isProxy(String address) {
-        if (!rateLimiter.tryAcquire()) return CheckResultHolder.UNAVAILABLE;
+        if (!rateLimiter.tryAcquire())
+            return CheckResultHolder.unavailable("local daily rate limit exceeded (1000/day)");
 
-        JsonElement out = ProxyCheck.getResponse("https://api.ip2location.io/?ip=" + address);
-        if (out == null || !out.isJsonObject()) return CheckResultHolder.UNAVAILABLE;
+        ProxyCheck.JsonObjectResult res = ProxyCheck.fetchJsonObject("https://api.ip2location.io/?ip=" + address);
+        if (!res.isSuccess())
+            return CheckResultHolder.unavailable(res.failureReason());
 
-        JsonObject obj = out.getAsJsonObject();
+        JsonObject obj = res.json();
 
         // If the API rate limit is exceeded on their end, they might return an error json without this key
-        if (!ProxyCheck.has(obj, "is_proxy")) return CheckResultHolder.UNAVAILABLE;
+        if (!ProxyCheck.has(obj, "is_proxy"))
+            return CheckResultHolder.unavailable(() -> "missing 'is_proxy' in response: " + ProxyCheck.summarize(obj));
 
         boolean isProxy = obj.get("is_proxy").getAsBoolean();
-        IPInfo.Builder builder = new IPInfo.Builder(address, "IP2Location")
+        IPInfo.Builder builder = new IPInfo.Builder(address, this.type())
                 .proxy(isProxy);
 
         if (ProxyCheck.has(obj, "country_name")) builder.country(obj.get("country_name").getAsString());
@@ -63,5 +67,10 @@ public final class IP2ProxyImpl implements ProxyCheck {
 
         IPInfo info = builder.build();
         return isProxy ? CheckResultHolder.proxy(info) : CheckResultHolder.nonProxy(info);
+    }
+
+    @Override
+    public ProxyCheckType type() {
+        return ProxyCheckType.IP2PROXY;
     }
 }

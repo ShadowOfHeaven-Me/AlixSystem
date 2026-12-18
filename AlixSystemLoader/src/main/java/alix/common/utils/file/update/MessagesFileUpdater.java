@@ -1,6 +1,6 @@
 package alix.common.utils.file.update;
 
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 
 import java.io.File;
 import java.io.IOException;

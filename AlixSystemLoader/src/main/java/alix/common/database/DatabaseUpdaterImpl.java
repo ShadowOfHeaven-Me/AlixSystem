@@ -812,35 +812,28 @@ final class DatabaseUpdaterImpl implements DatabaseUpdater {
         }));
     }
 
-    private static final class AutoErrorReport implements ThrowableConsumer<Connection, Exception> {
-
-        final ThrowableConsumer<Connection, Exception> delegate;
-        final DatabaseType dbType;
-
-        private AutoErrorReport(ThrowableConsumer<Connection, Exception> delegate, DatabaseType dbType) {
-            this.delegate = delegate;
-            this.dbType = dbType;
-        }
+    private record AutoErrorReport(ThrowableConsumer<Connection, Exception> delegate,
+                                   DatabaseType dbType) implements ThrowableConsumer<Connection, Exception> {
 
         @Override
-        public void apply(Connection obj) {
-            try {
-                this.delegate.apply(obj);
-            } catch (Throwable t) {
-                StackTraceElement[] stackTrace = t.getStackTrace();
-                for (int i = 1; i < stackTrace.length; i++) {
-                    var frame = stackTrace[i];
-                    if (frame.getClassName().equals(this.getClass().getName())) {
-                        var errAt = stackTrace[i - 1];
-                        int line = errAt.getLineNumber();
-                        AlixCommonMain.logError("Error at line=" + line + ", type=" + this.dbType + ", in=" + errAt.getMethodName());
-                        break;
+            public void accept(Connection obj) {
+                try {
+                    this.delegate.accept(obj);
+                } catch (Throwable t) {
+                    StackTraceElement[] stackTrace = t.getStackTrace();
+                    for (int i = 1; i < stackTrace.length; i++) {
+                        var frame = stackTrace[i];
+                        if (frame.getClassName().equals(this.getClass().getName())) {
+                            var errAt = stackTrace[i - 1];
+                            int line = errAt.getLineNumber();
+                            AlixCommonMain.logError("Error at line=" + line + ", type=" + this.dbType + ", in=" + errAt.getMethodName());
+                            break;
+                        }
                     }
+                    AlixCommonUtils.logException(t);
                 }
-                AlixCommonUtils.logException(t);
             }
         }
-    }
 
     void query(ThrowableConsumer<Connection, Exception> func) {
         try {

@@ -131,6 +131,7 @@ public final class PasswordGui {
             case PIN:
                 return new VirtualPinBuilder(user);
             case ANVIL:
+            case DIALOG:
                 return new VirtualAnvilPasswordBuilder(user);
             default:
                 throw new AssertionError("Invalid: " + type);

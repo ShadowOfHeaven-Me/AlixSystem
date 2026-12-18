@@ -1,37 +1,59 @@
 package alix.common.connection.vpn.utils;
 
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Objects;
+import java.util.function.LongSupplier;
 
 public final class DailyUTCRateLimiter implements RateLimiter {
 
     private final int maxRequests;
-    private final AtomicInteger requestCount = new AtomicInteger();
-    private final AtomicLong nextResetTime = new AtomicLong();
+    private final LongSupplier clock;
+    private int requestCount;
+    private long nextResetTime;
 
     public DailyUTCRateLimiter(int maxRequests) {
-        this.maxRequests = maxRequests;
-        this.updateResetTime();
+        this(maxRequests, System::currentTimeMillis);
     }
 
-    private void updateResetTime() {
-        long now = System.currentTimeMillis();
-        long nextMidnightUTC = getNewResetTime(now);
-        nextResetTime.set(nextMidnightUTC);
+    DailyUTCRateLimiter(int maxRequests, LongSupplier clock) {
+        this.maxRequests = maxRequests;
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.nextResetTime = getNewResetTime(this.clock.getAsLong());
     }
 
     @Override
-    public boolean tryAcquire() {
-        long now = System.currentTimeMillis();
-        long resetTime = nextResetTime.get();
-
-        if (now >= resetTime) {
-            long newResetTime = getNewResetTime(now);
-            if (nextResetTime.compareAndSet(resetTime, newResetTime)) {
-                requestCount.set(0);
-            }
+    public synchronized boolean tryAcquire() {
+        resetIfExpired(this.clock.getAsLong());
+        if (this.requestCount >= this.maxRequests) {
+            return false;
         }
-        return requestCount.getAndIncrement() < maxRequests;
+        this.requestCount++;
+        return true;
+    }
+
+    @Override
+    public synchronized RateLimiterState snapshot() {
+        resetIfExpired(this.clock.getAsLong());
+        return new RateLimiterState(RateLimiterState.Type.DAILY_UTC, this.nextResetTime, this.requestCount);
+    }
+
+    @Override
+    public synchronized void restore(RateLimiterState state) {
+        if (state == null || state.type() != RateLimiterState.Type.DAILY_UTC) return;
+        long now = this.clock.getAsLong();
+        if (state.resetTimeMillis() > now) {
+            this.nextResetTime = state.resetTimeMillis();
+            this.requestCount = Math.max(0, state.count());
+        } else {
+            this.nextResetTime = getNewResetTime(now);
+            this.requestCount = 0;
+        }
+    }
+
+    private void resetIfExpired(long now) {
+        if (now >= this.nextResetTime) {
+            this.nextResetTime = getNewResetTime(now);
+            this.requestCount = 0;
+        }
     }
 
     private static long getNewResetTime(long now) {

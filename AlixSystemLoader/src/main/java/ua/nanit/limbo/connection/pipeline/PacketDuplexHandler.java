@@ -9,6 +9,9 @@ import alix.common.utils.netty.safety.NettySafetyException;
 import alix.common.utils.other.annotation.AlixIntrinsified;
 import alix.common.utils.other.throwable.AlixError;
 import alix.common.utils.other.throwable.AlixException;
+import com.github.retrooper.packetevents.manager.protocol.ProtocolManager;
+import com.github.retrooper.packetevents.protocol.ConnectionState;
+import com.github.retrooper.packetevents.wrapper.login.server.WrapperLoginServerApplyOptions;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelDuplexHandler;
@@ -53,6 +56,10 @@ public final class PacketDuplexHandler extends ChannelDuplexHandler {
     public final boolean passPayloads;
     public boolean disableCompression;
     public boolean disablePacketWriting;
+
+    public byte options;
+    public boolean encrypt;
+
     @Setter
     private CipherHandler cipher;
     private CompressionHandler compression;
@@ -75,7 +82,7 @@ public final class PacketDuplexHandler extends ChannelDuplexHandler {
     public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
         ByteBuf buf = this.tryDecompress((ByteBuf) msg);
         if (buf == null)
-            throw NettySafety.INVALID_BUF;
+            throw NettySafety.INVALID_BUF.correctStack();
 
         //Log.error("VALID BUF - " + buf);
 
@@ -184,8 +191,8 @@ public final class PacketDuplexHandler extends ChannelDuplexHandler {
             //if (NanoLimbo.suppress(cause)) return;
 
             Log.error("Error in pipeline, encoder state=" + this.connection.getEncoderState() + " decoder state=" + this.connection.getDecoderState()
-                      + " lastIn=" + this.lastIn + " lastOut=" + lastOut + " isGeyser=" + this.isGeyser + " disableCompression=" + this.disableCompression
-                      + " cipher=" + (this.cipher != null), cause);
+                    + " lastIn=" + this.lastIn + " lastOut=" + lastOut + " isGeyser=" + this.isGeyser + " disableCompression=" + this.disableCompression
+                    + " cipher=" + (this.cipher != null), cause);
             UnsafeCloseFuture.unsafeClose(ctx.channel());
         } catch (Exception e) {
             AlixCommonUtils.logException(e);
@@ -206,28 +213,38 @@ public final class PacketDuplexHandler extends ChannelDuplexHandler {
         if (canEnable || forceful) {
             if (!canEnable) {
                 Log.warning("Forcefully enabling compression, even tho player " + this.connection.getUsername()
-                            + " should not have it enabled! DEBUG: " +
-                            "\nCOMPRESSION_ENABLED=" + COMPRESSION_ENABLED +
-                            "\nCOMPRESS THRESHOLD=" + NanoLimbo.INTEGRATION.getCompressionThreshold() +
-                            "\nthis._disableCompression0()=" + this._disableCompression0() +
-                            "\nthis.disableCompression=" + this.disableCompression +
-                            "\nFloodgateNoCompression=" + floodgateNoCompression +
-                            "\nisGeyser=" + isGeyser +
-                            "\ngeyser player=" + NanoLimbo.INTEGRATION.geyserUtil().getBedrockPlayer(this.channel) +
-                            "\nVERSION=" + this.version());
+                        + " should not have it enabled! DEBUG: " +
+                        "\nCOMPRESSION_ENABLED=" + COMPRESSION_ENABLED +
+                        "\nCOMPRESS THRESHOLD=" + NanoLimbo.INTEGRATION.getCompressionThreshold() +
+                        "\nthis._disableCompression0()=" + this._disableCompression0() +
+                        "\nthis.disableCompression=" + this.disableCompression +
+                        "\nFloodgateNoCompression=" + floodgateNoCompression +
+                        "\nisGeyser=" + isGeyser +
+                        "\ngeyser player=" + NanoLimbo.INTEGRATION.geyserUtil().getBedrockPlayer(this.channel) +
+                        "\nVERSION=" + this.version());
             }
 
             //WE MUST ENABLE
             this.disableCompression = false;
-            this.enableCompression(sendPacket);
+            this.enableCompression(sendPacket, forceful);
             return true;
         }
         return false;
     }
 
-    private void enableCompression(boolean sendPacket) {
+    private void enableCompression(boolean sendPacket, boolean forceful) {
+        this.options |= WrapperLoginServerApplyOptions.FLAG_COMPRESSION;
+
         //both of these need to be invoked on the eventLoop
-        if (sendPacket) this.writeAndFlush(PacketSnapshots.SET_COMPRESSION);
+        if (sendPacket)
+            this.writeAndFlush(PacketSnapshots.SET_COMPRESSION);
+
+        //26.4 enables it in login success
+        if (this.version().less(Version.V26_4) || forceful)
+            this.enableCompression0();
+    }
+
+    public void enableCompression0() {
         this.compression = CompressionHandler.getHandler(this.channel);
     }
 
@@ -236,11 +253,18 @@ public final class PacketDuplexHandler extends ChannelDuplexHandler {
         return CompressionHandler.decompress(buf, this.compression);
     }
 
+    public void enableCipher0() {
+        this.encrypt = true;
+    }
+
     private ByteBuf tryEncrypt(ByteBuf buf) {
+        if (!this.encrypt)
+            return buf;
+
         try {
             return CipherHandler.encrypt(buf, this.cipher);
         } catch (Exception e) {
-            throw new AlixError(e);
+            throw new AlixException(e);
         }
     }
     /*private ByteBuf tryCompress(ByteBuf buf) throws Exception {
@@ -335,27 +359,32 @@ public final class PacketDuplexHandler extends ChannelDuplexHandler {
     }
 
     private void write0(PacketOut packet, ChannelPromise promise) {
+        State state = State.getState(packet);
+        State encoderState = this.connection.getEncoderState();
+        if (encoderState == State.STATUS && state != State.STATUS) {
+            promise.setSuccess();
+            return;
+        }
+
         ByteBuf buf;
-        State state;
-        Class<?> clazz;
+        Class<? extends Packet> clazz;
         if (packet instanceof PacketSnapshot snapshot) {
+            //boolean noCompress = this.disableCompression || (this.compression == null && State.isCompressible(snapshot.state, this.version(), snapshot.packet.getClass()));
             if (this.disableCompression) buf = snapshot.getEncodedNoCompression(this.version(), this.channel);
             else buf = snapshot.getEncoded(this.version(), this.channel);
 
-            state = snapshot.state;
             clazz = snapshot.packet.getClass();
         } else {
             buf = encodeToRaw0(packet, this.encoderMappings, this.version(), this.compression, true);
-            state = State.getState(packet);
             clazz = packet.getClass();
             if (NanoLimbo.debugRawEncodes)
                 new Exception("encodeToRaw0").printStackTrace();
         }
         this.lastOut = clazz;
 
-        var encoderState = this.connection.getEncoderState();
+        //sanity check
         if (encoderState != state
-            && encoderState != State.HANDSHAKING)//exempt handshaking state
+                && encoderState != State.HANDSHAKING) //exempt handshaking state
             throw new AlixError("co tu się kurwa odpierdala - " + packet + " encoder=" + encoderState + " packet=" + state);
 
         //Log.error("OUT BUF: " + Arrays.toString(new ByteMessage(buf).toByteArray()));
@@ -363,7 +392,7 @@ public final class PacketDuplexHandler extends ChannelDuplexHandler {
         //Log.error("PRE TO ENCRYPT BYTES:");
         //PacketUtils.debugBytes(buf);
         if (NanoLimbo.validateWrites)
-            PacketUtils.validateOut(buf, null, this.compression, this.encoderMappings, this.version());
+            PacketUtils.validateOut(clazz, encoderState, buf, null, this.compression, this.encoderMappings, this.version());
 
         ByteBuf out = this.tryEncrypt(buf);
         //ChannelOutboundBuffer outboundBuffer = this.channel.unsafe().outboundBuffer();
@@ -421,8 +450,12 @@ public final class PacketDuplexHandler extends ChannelDuplexHandler {
             Log.error("write0 - " + unwrapped + " COMPRESS=" + (!noCompression) + " CIPHER=" + (cipher != null));
         }
 
-        if (NanoLimbo.validateWrites)
-            PacketUtils.validateOut(buf, null, noCompression ? null : GlobalCompressionHandler.INSTANCE, state.clientBound.getRegistry(version), version);
+        if (NanoLimbo.validateWrites) {
+            var user = ProtocolManager.USERS.get(channel.pipeline());
+            ConnectionState retrooperState = user != null ? user.getClientEncoderState() : null;
+            State alixState = State.fromRetrooper(retrooperState);
+            PacketUtils.validateOut(unwrapped.getClass(), alixState, buf, null, noCompression ? null : GlobalCompressionHandler.INSTANCE, state.clientBound.getRegistry(version), version);
+        }
 
         //ChannelOutboundBuffer outboundBuffer = channel.unsafe().outboundBuffer();
 

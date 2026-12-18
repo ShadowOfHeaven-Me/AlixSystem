@@ -31,7 +31,7 @@ abstract class AbstractDatabaseConnector implements DatabaseConnector {
     @Override
     public void query(ThrowableConsumer<Connection, Exception> function) {
         this.getQuery(connection -> {
-            function.apply(connection);
+            function.accept(connection);
             return null;
         });
     }

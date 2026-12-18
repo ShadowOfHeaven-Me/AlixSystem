@@ -1,11 +1,8 @@
 package ua.nanit.limbo.connection.pipeline;
 
-import alix.common.connection.filters.GeoIPTracker;
+import alix.common.antibot.algorithms.any.types.TimeOutAlgo;
 import alix.common.connection.profiler.ConnectionStage;
 import alix.common.connection.profiler.LimboJoinProfiler;
-import alix.common.data.fingerprinting.FingerprintGateway;
-import alix.common.data.fingerprinting.FingerprintServer;
-import alix.common.utils.AlixCommonUtils;
 import alix.common.utils.config.ConfigProvider;
 import alix.common.utils.netty.BufUtils;
 import alix.common.utils.netty.safety.NettySafety;
@@ -28,7 +25,6 @@ import ua.nanit.limbo.protocol.packets.PacketUtils;
 import ua.nanit.limbo.protocol.registry.State;
 import ua.nanit.limbo.server.Log;
 
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 
 import static io.netty.handler.codec.ByteToMessageDecoder.MERGE_CUMULATOR;
@@ -95,6 +91,8 @@ public final class VarIntFrameDecoder extends ChannelInboundHandlerAdapter {
     }*/
 
     private ByteBuf tryDecrypt(ByteBuf buf) throws Exception {
+        if (!this.connection.getDuplexHandler().encrypt)
+            return buf;
         return CipherHandler.decrypt(buf, this.cipher);
     }
 
@@ -226,6 +224,7 @@ public final class VarIntFrameDecoder extends ChannelInboundHandlerAdapter {
         //make sure not to firewall legacy ping, since still sent by modern clients in case of no-response after a 30-second timeout
         if (this.connection.getDecoderState() == State.HANDSHAKING && in.readableBytes() >= 3
                 && BufUtils.hasSequence(in, packetStart, 0xFE, 0x01, 0xFA)) {
+            TimeOutAlgo.markExpectedClose(this.channel());
             this.connection.close();
             return null;
         }
@@ -264,6 +263,9 @@ public final class VarIntFrameDecoder extends ChannelInboundHandlerAdapter {
         }
 
         int len = readVarIntPacketLength(in);
+        if (NanoLimbo.debugPacketLen && len > 1 << 15)
+            Log.error("PACKET LEN=" + len);
+
         NettySafety.validateUserInputBufAlloc(len);
         //uhh, is it possible for this to be the result of fragmentation?
         //if (len < 0) throw NettySafety.INVALID_PACKET_LEN;
@@ -293,9 +295,9 @@ public final class VarIntFrameDecoder extends ChannelInboundHandlerAdapter {
 
         //Log.error("IN BUF COUNT: " + resend.size() + " === " + in + " HASH: " + System.identityHashCode(in));
 
-        try {
-            return in.readRetainedSlice(len);
-        } catch (Throwable ex) {
+        //try {
+        return in.readRetainedSlice(len);
+        /*} catch (Throwable ex) {
             this.connection.closeInvalidPacket();
             if (NanoLimbo.suppress(ex)) return null;
 
@@ -311,7 +313,7 @@ public final class VarIntFrameDecoder extends ChannelInboundHandlerAdapter {
 //
 //        if (isLastBuf) out.add(in.retain());
 //        else out.add(in.readRetainedSlice(len));
-        return null;
+        return null;*/
     }
 
     private static int readVarIntPacketLength(ByteBuf buf) {
@@ -338,7 +340,7 @@ public final class VarIntFrameDecoder extends ChannelInboundHandlerAdapter {
         final int atStop = ~wholeOrMore & 0x808080; // Check for stop bits
 
         // If no stop bits are found, throw an exception
-        if (atStop == 0) throw NettySafety.INVALID_VAR_INT;
+        if (atStop == 0) throw NettySafety.INVALID_VAR_INT.correctStack();
 
         // Find the position of the first stop bit
         final int bitsToKeep = Integer.numberOfTrailingZeros(atStop) + 1;

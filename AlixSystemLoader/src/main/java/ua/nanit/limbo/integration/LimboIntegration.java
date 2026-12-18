@@ -5,8 +5,6 @@ import alix.common.antibot.algorithms.any.RegisteredConnectionAlgoImpl;
 import alix.common.antibot.algorithms.connection.AntiBotStatistics;
 import alix.common.antibot.captcha.secrets.files.UserTokensFileManager;
 import alix.common.antibot.epoll.TelemetryProfiler;
-import alix.common.antibot.epoll.syn.analysis.MTUEnvironment;
-import alix.common.antibot.epoll.syn.analysis.OS;
 import alix.common.antibot.epoll.syn.signature.SynSignature;
 import alix.common.antibot.firewall.FireWallManager;
 import alix.common.connection.filters.AntiVPN;
@@ -29,7 +27,6 @@ import alix.common.utils.floodgate.GeyserUtil;
 import alix.common.utils.other.throwable.AlixError;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import io.netty.channel.Channel;
-import org.jetbrains.annotations.Nullable;
 import ua.nanit.limbo.connection.ClientConnection;
 import ua.nanit.limbo.protocol.packets.handshake.PacketHandshake;
 import ua.nanit.limbo.protocol.packets.login.PacketLoginStart;
@@ -48,7 +45,7 @@ import static ua.nanit.limbo.integration.LimboIntegration.Packets.*;
 
 public abstract class LimboIntegration<T extends ClientConnection> {
 
-    protected static GeyserUtil GEYSER_UTIL;
+    public static GeyserUtil GEYSER_UTIL;
     protected static final Map<String, InetAddress> completedCaptchaCache = AlixCache.newBuilder()
             .expireAfterWrite(60, TimeUnit.SECONDS).maximumSize(300).<String, InetAddress>build().asMap();
 
@@ -83,7 +80,6 @@ public abstract class LimboIntegration<T extends ClientConnection> {
 
     //Captcha
 
-    @Nullable
     public static boolean hasCompletedCaptcha(Channel channel, String name) {
         if (GEYSER_UTIL.isBedrock(channel))
             return true;
@@ -112,26 +108,29 @@ public abstract class LimboIntegration<T extends ClientConnection> {
         /*if (ConnectRequestAlgoImpl.isInvalidPort(channel, address))
             return;*/
 
-        RegisteredConnectionAlgoImpl.onConnection(channel, addr);
-        ConnectionVerdict verdict = AntiBotStatistics.INSTANCE.incrementConnections(addr, connectionWeight(channel));
-        //RATE_LIMITED (per-IP/subnet ELEVATED, token bucket exhausted) and FIREWALLED (ATTACK, the IP was
-        //just added to FireWallManager as a side effect but THIS connection - the one that tripped it -
-        //hasn't been rejected by that check above yet, since it ran before the verdict existed) both mean
-        //this specific connection shouldn't proceed either.
-        if (verdict != ConnectionVerdict.ALLOWED)
+        ConnectionVerdict verdict = AntiBotStatistics.INSTANCE.incrementConnections(addr, channel);
+        //RATE_LIMITED/FIREWALLED: close before arming TimeOutAlgo so our own rate-limit rejection
+        //never leaks a timeout timer or feeds back as a client-caused empty close.
+        if (verdict != ConnectionVerdict.ALLOWED) {
             channel.close();
+            return;
+        }
+        RegisteredConnectionAlgoImpl.onConnection(channel, addr);
     }
 
-    public static int connectionWeight(Channel channel) {
+    public static int synSuspicion(Channel channel) {
         SynSignature sig = TelemetryProfiler.synSignature(channel);
-        if (sig == null) return 1;
+        if (sig == null) return -1;
 
         int mtuSuspicion = sig.mtuEnv != null ? sig.mtuEnv.getSuspicionScore() : 0;
         int osSuspicion = sig.os != null ? sig.os.getSuspicionScore() : 0;
-
-
-        return 1 + Math.round((mtuSuspicion + osSuspicion) / 100f);
+        return mtuSuspicion + osSuspicion;
     }
+
+    /*public static int connectionWeight(Channel channel) {
+        int suspicion = synSuspicion(channel);
+        return suspicion < 0 ? 1 : 1 + Math.round(suspicion / 100f);
+    }*/
 
     public void invokeChannelInit(ClientConnection connection) {
     }

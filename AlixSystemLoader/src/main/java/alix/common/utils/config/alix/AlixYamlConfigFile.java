@@ -1,7 +1,8 @@
 package alix.common.utils.config.alix;
 
 import alix.common.AlixCommonMain;
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
+import alix.common.utils.file.AlixUtf8File;
 import lombok.SneakyThrows;
 
 import java.io.File;
@@ -11,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-final class AlixYamlConfigFile extends AlixFileManager {
+final class AlixYamlConfigFile extends AlixFileManager implements AlixUtf8File {
 
     //v1.5.2 ("/as reload"): every loaded config.yml/database.yml/gui-menus/etc instance registers
     //itself here so a reload can find and re-parse ALL of them, without each caller needing to keep
@@ -56,7 +57,7 @@ final class AlixYamlConfigFile extends AlixFileManager {
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         this.linesRead++;
         line = line.trim();
 

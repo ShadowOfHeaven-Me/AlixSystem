@@ -59,7 +59,7 @@ public final class ClientChannelInitializer {
             VarIntFrameDecoder frameDecoder = connection.getFrameDecoder();
 
             var cipher = cipherSupplier.getHandlerFor(connection);
-            connection.setCipher(cipher);
+            connection.setCipher(cipher, true);
             frameDecoder.stopResendCollection();
 
             connection.getVerifyState().setData(UserFileManager.get(name), authAction, geyserUtil);

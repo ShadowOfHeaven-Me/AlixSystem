@@ -120,7 +120,7 @@ public final class Main implements LoaderBootstrap {
     }
 
     private void setUp(PreStartUpExecutors preStartUpExecutors) {
-        en = AlixUtils.isPluginLanguageEnglish;
+        en = true;
         AlixHandler.updateConsoleFilter();
         CommandManager.register();
         AlixHandler.initExecutors(pm);

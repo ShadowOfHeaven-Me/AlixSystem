@@ -30,6 +30,7 @@ import com.velocitypowered.api.event.player.GameProfileRequestEvent;
 import com.velocitypowered.api.event.player.PlayerChooseInitialServerEvent;
 import com.velocitypowered.api.event.proxy.ListenerBoundEvent;
 import com.velocitypowered.api.network.ListenerType;
+import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.proxy.connection.MinecraftConnection;
 import com.velocitypowered.proxy.connection.client.ConnectedPlayer;
 import com.velocitypowered.proxy.connection.client.InitialInboundConnection;
@@ -48,11 +49,13 @@ import static alix.common.login.premium.PremiumVerifier.keyPair;
 
 public final class Events {
 
-    private final boolean authorizeLinked = true, authorizePremium = true;
+    private final boolean authorizeLinked = false, authorizePremium = true;
     private final GeyserUtil util;
+    private final ProxyServer server;
 
-    public Events(GeyserUtil util) {
+    public Events(GeyserUtil util, ProxyServer server) {
         this.util = util;
+        this.server = server;
     }
 
     @Subscribe(order = PostOrder.LAST)
@@ -93,7 +96,8 @@ public final class Events {
 
         LimboJoinProfiler.update(channel, ConnectionStage.SERVER_CHOOSE_INITIAL_SERVER);
 
-        boolean bedrockPremium = this.authorizeLinked && this.util.isLinked(channel);
+        boolean bedrockPremium = this.authorizeLinked && this.util.isLinked(channel)
+                || this.util.getBedrockPlayer(channel) != null;//signed-in
 
         //*should* be safe
         boolean premium = bedrockPremium || this.authorizePremium /*&& data != null && data.getPremiumData().getStatus().isPremium()*/
@@ -106,11 +110,7 @@ public final class Events {
             return;
         }
 
-        //IP auto-login is only a password-equivalent trust signal - an account that also requires the
-        //auth app (AUTH_APP/PASSWORD_AND_AUTH_APP) must still fall through to the normal Limbo flow below,
-        //where LoginState#setData() recognizes this same IP-trust condition and skips straight to the 2FA
-        //prompt instead of the password one. Otherwise this full bypass would let anyone connecting from the
-        //saved IP in without ever being asked for the 2FA code, defeating the whole point of enabling it.
+        //disallow ip-autologin if 2fa is enabled
         if (data != null && data.getLoginParams().getIpAutoLogin() && data.getSavedIP().equals(player.getRemoteAddress().getAddress())
                 && !data.getLoginParams().getAuthSettings().requiresAuthApp()) {
             LoginInfo.set(channel, true, LoginVerdict.IP_AUTO_LOGIN);
@@ -119,7 +119,6 @@ public final class Events {
             return;
         }
 
-        //Main.logInfo("onInitialServer2=" + event.getPlayer());
         AlixVelocityLimbo.initAfterLoginSuccess(player, continuation, this.util);
     }
 
@@ -128,8 +127,13 @@ public final class Events {
 
     @Subscribe(order = PostOrder.LAST)
     public void onPreLogin(PreLoginEvent event, Continuation continuation) throws IllegalAccessException {
-        //Main.logInfo("onPreLogin=" + event.getResult() + " " + event.getUsername() + " " + event.getUniqueId());
         if (!LimboJoinProfiler.PROFILE_JOINS && !event.getResult().isAllowed()) return;
+
+        //finally properly support online-mode servers
+        if (this.server.getConfiguration().isOnlineMode()) {
+            continuation.resume();
+            return;
+        }
 
         InetAddress ip = event.getConnection().getRemoteAddress().getAddress();
 

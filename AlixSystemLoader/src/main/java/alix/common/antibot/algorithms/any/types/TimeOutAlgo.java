@@ -7,6 +7,7 @@ import alix.common.antibot.epoll.TelemetryProfiler;
 import alix.common.connection.profiler.ConnectionStage;
 import alix.common.connection.profiler.LimboJoinProfiler;
 import alix.common.utils.AlixClock;
+import alix.common.utils.AlixCommonUtils;
 import alix.common.utils.netty.BufUtils;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
@@ -128,7 +129,23 @@ public final class TimeOutAlgo {
         if (state == null)
             return;
 
+        if (state.stage == STARTED && !state.sawHandshake && !state.expectedClose) {
+            var sockAddr = AlixCommonUtils.getSocketAddress(channel);
+            if (sockAddr != null && sockAddr.getAddress() != null) {
+                AdaptiveAnomalyDetector.onEmptyClose(sockAddr.getAddress());
+            }
+        }
         cancel(state);
+    }
+
+    public static void onHandshake(Channel channel) {
+        State state = STATES.get(channel.id());
+        if (state != null) state.sawHandshake = true;
+    }
+
+    public static void markExpectedClose(Channel channel) {
+        State state = STATES.get(channel.id());
+        if (state != null) state.expectedClose = true;
     }
 
     public static void onLoginStart(Channel channel) {
@@ -157,6 +174,8 @@ public final class TimeOutAlgo {
 
     private static final class State {
         int stage = INIT;
+        boolean sawHandshake;
+        boolean expectedClose;
         ScheduledFuture<?> timeout;
 
         boolean compareAndSet(int expected, int newValue) {

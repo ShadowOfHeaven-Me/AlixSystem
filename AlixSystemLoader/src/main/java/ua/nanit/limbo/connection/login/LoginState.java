@@ -42,6 +42,8 @@ import ua.nanit.limbo.connection.pipeline.PacketDuplexHandler;
 import ua.nanit.limbo.protocol.PacketOut;
 import ua.nanit.limbo.protocol.packets.play.PacketPlayOutMessage;
 import ua.nanit.limbo.protocol.packets.play.config.PacketPlayInReconfigureAck;
+import ua.nanit.limbo.protocol.packets.play.dialog.PacketPlayInCustomClickAction;
+import ua.nanit.limbo.protocol.packets.play.dialog.PacketPlayOutClearDialog;
 import ua.nanit.limbo.protocol.packets.play.disconnect.PacketPlayOutDisconnect;
 import ua.nanit.limbo.protocol.packets.play.inventory.PacketPlayInClickSlot;
 import ua.nanit.limbo.protocol.packets.play.inventory.PacketPlayInInventoryClose;
@@ -150,6 +152,10 @@ public final class LoginState implements VerifyState {
     //the HTTP call isn't needed (the overwhelming majority of calls), that's still the calling thread,
     //since it already had to be the event loop to reach here in the first place.
     public void registerIfValid(String password, LoginType type, Consumer<PersistentUserData> callback) {
+        this.registerIfValid(password, type, callback, null);
+    }
+
+    public void registerIfValid(String password, LoginType type, Consumer<PersistentUserData> callback, Consumer<String> onReasonRejected) {
         if (this.isTermsGateBlocking()) {
             this.sendTermsPrompt();
             callback.accept(null);
@@ -163,6 +169,7 @@ public final class LoginState implements VerifyState {
                 this.duplexHandler.write(SoundPackets.VILLAGER_NO);
                 this.sendMessage(reason);
                 callback.accept(null);
+                if (onReasonRejected != null) onReasonRejected.accept(reason);
             } else {
                 callback.accept(this.register0(password));
             }
@@ -170,14 +177,19 @@ public final class LoginState implements VerifyState {
         AlixCommonUtils.getPasswordInvalidityReasonAsync(password, type, onReason);
     }
 
-    private void runOnEventLoop(Runnable r) {
+    public void runOnEventLoop(Runnable r) {
         var eventLoop = this.connection.getChannel().eventLoop();
         if (eventLoop.inEventLoop()) r.run();
         else eventLoop.execute(r);
     }
 
-    private boolean isTermsGateBlocking() {
+    public boolean isTermsGateBlocking() {
         return !this.isRegistered && requireTermsAcceptance && !this.termsAccepted;
+    }
+
+    public boolean isSecondarySameType() {
+        return this.loginVerification != null && !this.loginVerification.isPhase1()
+                && this.data != null && this.data.getLoginType() == this.data.getLoginParams().getExtraLoginType();
     }
 
     //The title/subtitle shown above the hotbar should always reflect whatever step is actually required next -
@@ -217,10 +229,17 @@ public final class LoginState implements VerifyState {
         if (this.authAction == null) throw new AlixException("authAction is null! Report this immediately!");
 
         if (ServerEnvironment.isVelocity() && this.connection.hasConfigPhase()) {
+            if (this.gui instanceof LimboDialogBuilder) {
+                this.duplexHandler.write(CLEAR_DIALOG);
+            }
             this.duplexHandler.writeAndFlush(PacketSnapshots.RECONFIGURE);
             this.duplexHandler.disablePacketWriting = true;
             this.isAwaitingReconfigureAck = true;
             return;
+        }
+
+        if (this.gui instanceof LimboDialogBuilder) {
+            this.duplexHandler.writeAndFlush(CLEAR_DIALOG);
         }
 
         AlixScheduler.async(this::logIn0);
@@ -362,18 +381,23 @@ public final class LoginState implements VerifyState {
     }
 
     private LimboGUI newBuilder(LoginType type) {
-        switch (type) {
-            case PIN:
-                return new LimboPinBuilder(this.connection, data, this);
-            case ANVIL:
-                return new LimboAnvilBuilder(this.connection, data, this,
+        return switch (type) {
+            case PIN -> new LimboPinBuilder(this.connection, data, this);
+            case ANVIL -> new LimboAnvilBuilder(this.connection, data, this,
+                    this.isRegistered ? AnvilBuilderGoal.LOGIN : AnvilBuilderGoal.REGISTER);
+            case DIALOG -> {
+                if (this.version().moreOrEqual(Version.V1_21_6))
+                    yield new LimboDialogBuilder(this.connection, data, this);
+                yield new LimboAnvilBuilder(this.connection, data, this,
                         this.isRegistered ? AnvilBuilderGoal.LOGIN : AnvilBuilderGoal.REGISTER);
-            default:
-                throw new AlixError("Invalid login type: " + type + "!");
-        }
+            }
+            default -> throw new AlixError("Invalid login type: " + type + "!");
+        };
     }
 
-    public static final PacketSnapshot CLOSE_INV = PacketSnapshot.of(new PacketPlayOutInventoryClose(0));
+    public static final PacketSnapshot
+            CLOSE_INV = PacketSnapshot.of(new PacketPlayOutInventoryClose(0)),
+            CLEAR_DIALOG = PacketSnapshot.of(new PacketPlayOutClearDialog());
 
     private static final class LazyLoad {
         private static final PacketSnapshot enterSecondaryPassword = PacketPlayOutMessage.snapshot(Messages.getWithPrefix("login-enter-secondary-password"));
@@ -396,6 +420,10 @@ public final class LoginState implements VerifyState {
             ///this.isGUIInitialized = false;
         }*/
 
+        if (this.gui instanceof LimboDialogBuilder) {
+            this.write(CLEAR_DIALOG);
+        }
+
         this.gui = this.newBuilder2FA();
         this.gui.show();
         return true;
@@ -406,9 +434,6 @@ public final class LoginState implements VerifyState {
     //server-side) - re-called from handleTermsCommand()/handleRegisterCommandWithEmail() whenever the gate
     //state changes, not just once on join.
     private void writeCommands() {
-        /*if (PacketPlayOutShowDialog.write(this.connection))
-            return;*/
-
         if (this.version().moreOrEqual(Version.V1_13)) {
             if (this.isTermsGateBlocking()) {
                 this.write(TERMS);
@@ -434,9 +459,10 @@ public final class LoginState implements VerifyState {
         if (loginVerification != null && data.getLoginParams().isDoubleVerificationEnabled() && loginVerification.isPhase1()) {
             var extraLoginType = data.getLoginParams().getExtraLoginType();
             var isSecondaryGui = extraLoginType != LoginType.COMMAND;
+            var wasDialog = this.gui instanceof LimboDialogBuilder;
 
             if (this.gui != null && !isSecondaryGui) {
-                this.write(CLOSE_INV);
+                this.write(wasDialog ? CLEAR_DIALOG : CLOSE_INV);
                 this.writeCommands();
                 this.connection.writeTitle(this.currentTitle());
             }
@@ -444,15 +470,19 @@ public final class LoginState implements VerifyState {
             if (data.getLoginType() == extraLoginType)
                 this.write(LazyLoad.enterSecondaryPassword);
 
+            this.loginVerification = new LoginVerification(data.getLoginParams().getExtraPassword(), false);
+
             if (isSecondaryGui) {
                 if (this.gui == null) this.connection.writeTitle(PacketSnapshots.EMPTY_TITLE);
+                if (wasDialog && extraLoginType != LoginType.DIALOG) {
+                    this.write(CLEAR_DIALOG);
+                }
                 this.gui = this.newBuilder(extraLoginType);
                 this.gui.show();
             }
 
             //else this.verificationMessage.updateMessage();//spoof for when the title is used
 
-            this.loginVerification = new LoginVerification(data.getLoginParams().getExtraPassword(), false);
             this.duplexHandler.flush();
             return true;
         }
@@ -668,29 +698,42 @@ public final class LoginState implements VerifyState {
         String choice = args[0].toLowerCase();
 
         if (choice.equals("accept")) {
-            this.termsAccepted = true;
-            //Previously only the "Format: /register ..." hint was sent here, with nothing actually
-            //confirming the acceptance itself - unlike "/terms decline" (which kicks with a clear reason),
-            //a player typing "/terms accept" had no visible confirmation that anything happened at all.
-            this.writeMessage(Messages.getWithPrefix("terms-accepted"));
-            //Swap the hotbar title from "Accept the terms with /terms accept" back to the normal register
-            //prompt now that the gate is actually cleared - see currentTitle()/isTermsGateBlocking(). Guarded
-            //the same way sendInitial()/initDoubleVer() already guard their own title writes, since a title
-            //packet isn't meaningful while a login GUI (anvil/PIN/bedrock) is covering it instead.
-            if (this.gui == null) {
-                this.writeCommands();
-                this.connection.writeTitle(this.currentTitle());
-            }
-            this.duplexHandler.writeAndFlush(requireEmailInRegister ? formatRegisterEmailMessagePacket : formatRegisterMessagePacket);
+            this.acceptTerms();
             return;
         }
 
         if (choice.equals("decline")) {
-            this.disconnect(termsDeclinedKickPacket);
+            this.declineTerms();
             return;
         }
 
         this.sendMessage(Messages.getWithPrefix("terms-invalid-input"));
+    }
+
+    public void acceptTerms() {
+        this.termsAccepted = true;
+        //Previously only the "Format: /register ..." hint was sent here, with nothing actually
+        //confirming the acceptance itself - unlike "/terms decline" (which kicks with a clear reason),
+        //a player typing "/terms accept" had no visible confirmation that anything happened at all.
+        this.writeMessage(Messages.getWithPrefix("terms-accepted"));
+        //Swap the hotbar title from "Accept the terms with /terms accept" back to the normal register
+        //prompt now that the gate is actually cleared - see currentTitle()/isTermsGateBlocking(). Guarded
+        //the same way sendInitial()/initDoubleVer() already guard their own title writes, since a title
+        //packet isn't meaningful while a login GUI (anvil/PIN/bedrock) is covering it instead.
+        if (this.gui instanceof LimboDialogBuilder dialog) {
+            this.duplexHandler.flush();
+            dialog.show();
+            return;
+        }
+        if (this.gui == null) {
+            this.writeCommands();
+            this.connection.writeTitle(this.currentTitle());
+        }
+        this.duplexHandler.writeAndFlush(requireEmailInRegister ? formatRegisterEmailMessagePacket : formatRegisterMessagePacket);
+    }
+
+    public void declineTerms() {
+        this.disconnect(termsDeclinedKickPacket);
     }
 
     private static final int
@@ -826,6 +869,10 @@ public final class LoginState implements VerifyState {
     //previously this only sent a clickable chat message instead of a real GUI, which Shadow asked to have
     //changed.
     public void openRecovery() {
+        if (this.gui instanceof LimboDialogBuilder dialog) {
+            dialog.openRecovery();
+            return;
+        }
         boolean canEmail = this.data != null && this.data.canUseEmailRecovery();
         boolean canPasskey = this.data != null && this.data.canUsePasskeyRecovery();
 
@@ -847,6 +894,9 @@ public final class LoginState implements VerifyState {
     public void handleRecoveryPasskeyCommand() {
         if (this.data == null || !this.data.canUsePasskeyRecovery()) {
             this.sendMessage(Messages.getWithPrefix("device-fingerprint-mismatch"));
+            if (this.gui instanceof LimboDialogBuilder dialog) {
+                dialog.showError(Messages.get("device-fingerprint-mismatch"));
+            }
             return;
         }
 
@@ -857,11 +907,18 @@ public final class LoginState implements VerifyState {
                 this.tryLogIn();
             } else {
                 this.sendMessage(Messages.getWithPrefix("device-fingerprint-mismatch"));
+                if (this.gui instanceof LimboDialogBuilder dialog) {
+                    dialog.showError(Messages.get("device-fingerprint-mismatch"));
+                }
             }
         }));
     }
 
     public void openRecoveryChoiceGui() {
+        if (this.gui instanceof LimboDialogBuilder dialog) {
+            dialog.openRecovery();
+            return;
+        }
         if (this.gui != null && !this.isRecoveryGui(this.gui)) {
             this.originalGui = this.gui;
         }
@@ -870,6 +927,10 @@ public final class LoginState implements VerifyState {
     }
 
     public void openRecoveryEmailGui() {
+        if (this.gui instanceof LimboDialogBuilder dialog) {
+            dialog.openRecoveryEmail();
+            return;
+        }
         if (this.gui != null && !this.isRecoveryGui(this.gui)) {
             this.originalGui = this.gui;
         }
@@ -878,6 +939,10 @@ public final class LoginState implements VerifyState {
     }
 
     public void openRecoveryCodeGui() {
+        if (this.gui instanceof LimboDialogBuilder dialog) {
+            dialog.openRecoveryCode();
+            return;
+        }
         if (this.gui != null && !this.isRecoveryGui(this.gui)) {
             this.originalGui = this.gui;
         }
@@ -1000,44 +1065,55 @@ public final class LoginState implements VerifyState {
                 this.sendMessage(reason);
                 return;
             }
-
-            this.pendingRegisterPassword = password;
-            this.pendingRegisterEmail = email;
-            //Swap the hotbar title to "Verify your email with /verifyemail <code>" now that the gate is
-            //active - see currentTitle()/isEmailRegisterGateBlocking(). Guarded the same way sendInitial()/
-            //initDoubleVer() already guard their own title writes, since a title packet isn't meaningful
-            //while a login GUI (anvil/PIN/bedrock) is covering it instead.
-            if (this.gui == null) {
-                this.writeCommands();
-                this.connection.writeTitle(this.currentTitle());
-            }
-            //Includes a clickable web-verification link (if 'enable-web-verification' is on) alongside the
-            //6-digit code - clicking it completes this exact same pending registration, gated behind the same
-            //single-use code check "/verifyemail <code>" itself goes through (see
-            //EmailHandler#sendVerifyMailForPendingRegistration and completeEmailRegistration()'s own guard for
-            //why running this from the web server's own thread, possibly racing a concurrent chat-typed code,
-            //is still safe).
-            EmailHandler.sendVerifyMailForPendingRegistration(this.connection, email, (conn, msg) -> this.sendMessage(msg),
-                    () -> this.runOnEventLoop(this::completeEmailRegistration));
-            this.sendMessage(Messages.getWithPrefix("register-email-verification-sent", email));
-
-            //Switch from the general max-login-time countdown to the (typically longer) dedicated
-            //email-verification one - see ConfigParams#emailVerificationTime for why: receiving the email
-            //can easily take longer than max-login-time allows for the rest of the register GUI, and without
-            //this the player could get kicked (losing pendingRegisterPassword/Email, since the account isn't
-            //created yet) before the code even arrives, forcing them to restart registration and wait for a
-            //new email every time.
-            if (ConfigParams.hasEmailVerificationTime) {
-                if (this.countdown != null) this.countdown.cancel();
-                this.countdown = new LimboCountdown(this.connection);
-            }
+            this.startEmailRegistration(password, email);
         }));
+    }
+
+    public void startEmailRegistration(String password, String email) {
+        this.pendingRegisterPassword = password;
+        this.pendingRegisterEmail = email;
+        //Swap the hotbar title to "Verify your email with /verifyemail <code>" now that the gate is
+        //active - see currentTitle()/isEmailRegisterGateBlocking(). Guarded the same way sendInitial()/
+        //initDoubleVer() already guard their own title writes, since a title packet isn't meaningful
+        //while a login GUI (anvil/PIN/bedrock) is covering it instead.
+        if (this.gui == null) {
+            this.writeCommands();
+            this.connection.writeTitle(this.currentTitle());
+        }
+        //Includes a clickable web-verification link (if 'enable-web-verification' is on) alongside the
+        //6-digit code - clicking it completes this exact same pending registration, gated behind the same
+        //single-use code check "/verifyemail <code>" itself goes through (see
+        //EmailHandler#sendVerifyMailForPendingRegistration and completeEmailRegistration()'s own guard for
+        //why running this from the web server's own thread, possibly racing a concurrent chat-typed code,
+        //is still safe).
+        EmailHandler.sendVerifyMailForPendingRegistration(this.connection, email, (conn, msg) -> this.sendMessage(msg),
+                () -> this.runOnEventLoop(this::completeEmailRegistration));
+        this.sendMessage(Messages.getWithPrefix("register-email-verification-sent", email));
+
+        //Switch from the general max-login-time countdown to the (typically longer) dedicated
+        //email-verification one - see ConfigParams#emailVerificationTime for why: receiving the email
+        //can easily take longer than max-login-time allows for the rest of the register GUI, and without
+        //this the player could get kicked (losing pendingRegisterPassword/Email, since the account isn't
+        //created yet) before the code even arrives, forcing them to restart registration and wait for a
+        //new email every time.
+        if (ConfigParams.hasEmailVerificationTime) {
+            if (this.countdown != null) this.countdown.cancel();
+            this.countdown = new LimboCountdown(this.connection);
+        }
+
+        if (this.gui instanceof LimboDialogBuilder dialog) {
+            dialog.show();
+        }
     }
 
     //True while a 'require-email-in-register' registration is waiting on the player to confirm their email via
     //"/verifyemail <code>" - see handleRegisterCommandWithEmail().
-    private boolean isEmailRegisterGateBlocking() {
+    public boolean isEmailRegisterGateBlocking() {
         return this.pendingRegisterPassword != null;
+    }
+
+    public String getPendingRegisterEmail() {
+        return this.pendingRegisterEmail;
     }
 
     //Reminds a gated-but-unregistered player that they still need to confirm their email before anything else
@@ -1060,17 +1136,28 @@ public final class LoginState implements VerifyState {
             return;
         }
 
-        if (EmailHandler.verifyCode(this.connection, args[0].trim())) {
+        this.verifyEmailCode(args[0]);
+    }
+
+    /**
+     * Checks the pending-registration email verification code.
+     *
+     * @return {@code Boolean.TRUE} if verified, {@code Boolean.FALSE} on mismatch (connection still alive),
+     * or {@code null} if max attempts were exceeded and the connection was disconnected.
+     */
+    public Boolean verifyEmailCode(String code) {
+        if (EmailHandler.verifyCode(this.connection, code.trim())) {
             this.completeEmailRegistration();
-            return;
+            return Boolean.TRUE;
         }
 
         if (++this.invalidRegisterCodeAttempts >= MAX_CODE_ATTEMPTS) {
             this.disconnect(PacketPlayOutDisconnect.of(Messages.getWithPrefix("register-email-verification-too-many-attempts")));
-            return;
+            return null;
         }
 
         this.sendMessage(Messages.getWithPrefix("verify-mail.code-mismatch"));
+        return Boolean.FALSE;
     }
 
     //Finishes a 'require-email-in-register' registration once its code has been confirmed - either typed in
@@ -1136,6 +1223,13 @@ public final class LoginState implements VerifyState {
     @Override
     public void handle(PacketPlayInInventoryClose packet) {
         if (this.gui != null) this.gui.onCloseAttempt();
+    }
+
+    @Override
+    public void handle(PacketPlayInCustomClickAction packet) {
+        if (this.gui instanceof LimboDialogBuilder dialog) {
+            dialog.handleClick(packet);
+        }
     }
 
     //private long lastKeepAliveSentTime;

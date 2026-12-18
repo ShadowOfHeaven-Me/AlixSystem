@@ -38,13 +38,15 @@ public final class PasswordsGUI extends AlixGUI {
     private static final LoginTypeItem
             COMMAND_LOGIN_TYPE = new LoginTypeItem(create(ItemTypes.COMMAND_BLOCK, get("gui-passwords-login-type-command")), LoginType.COMMAND),
             PIN_LOGIN_TYPE = new LoginTypeItem(rename(LimboAuthBuilder.DIGITS[1], get("gui-passwords-login-type-pin")), LoginType.PIN),
-            ANVIL_LOGIN_TYPE = new LoginTypeItem(create(ItemTypes.ANVIL, get("gui-passwords-login-type-anvil")), LoginType.ANVIL);
+            ANVIL_LOGIN_TYPE = new LoginTypeItem(create(ItemTypes.ANVIL, get("gui-passwords-login-type-anvil")), LoginType.ANVIL),
+            DIALOG_LOGIN_TYPE = new LoginTypeItem(create(ItemTypes.WRITABLE_BOOK, get("gui-passwords-login-type-dialog")), LoginType.DIALOG);
 
     private static final LoginTypeItem
             NO_LOGIN_TYPE_SECONDARY = new LoginTypeItem(create(ItemTypes.BARRIER, get("gui-passwords-login-type-secondary-disabled")), null),
             COMMAND_LOGIN_TYPE_SECONDARY = new LoginTypeItem(create(ItemTypes.COMMAND_BLOCK, get("gui-passwords-login-type-secondary-command")), LoginType.COMMAND),
             PIN_LOGIN_TYPE_SECONDARY = new LoginTypeItem(rename(LimboAuthBuilder.DIGITS[1], get("gui-passwords-login-type-secondary-pin")), LoginType.PIN),
-            ANVIL_LOGIN_TYPE_SECONDARY = new LoginTypeItem(create(ItemTypes.ANVIL, get("gui-passwords-login-type-secondary-anvil")), LoginType.ANVIL);
+            ANVIL_LOGIN_TYPE_SECONDARY = new LoginTypeItem(create(ItemTypes.ANVIL, get("gui-passwords-login-type-secondary-anvil")), LoginType.ANVIL),
+            DIALOG_LOGIN_TYPE_SECONDARY = new LoginTypeItem(create(ItemTypes.WRITABLE_BOOK, get("gui-passwords-login-type-secondary-dialog")), LoginType.DIALOG);
 
     private static final ItemStack
             SAVE_CHANGES = create(ItemTypes.GREEN_CONCRETE, get("gui-passwords-save-changes")),
@@ -52,11 +54,11 @@ public final class PasswordsGUI extends AlixGUI {
             INPUT_SECONDARY_PASSWORD = create(ItemTypes.OAK_SIGN, get("gui-passwords-change-secondary"));
 
     private static final LoginTypeItem[] LOGIN_TYPE_ARRAY = new LoginTypeItem[]{
-            COMMAND_LOGIN_TYPE, PIN_LOGIN_TYPE, ANVIL_LOGIN_TYPE
+            COMMAND_LOGIN_TYPE, PIN_LOGIN_TYPE, ANVIL_LOGIN_TYPE, DIALOG_LOGIN_TYPE
     };
 
     private static final LoginTypeItem[] EXTRA_LOGIN_TYPE_ARRAY = new LoginTypeItem[]{
-            NO_LOGIN_TYPE_SECONDARY, COMMAND_LOGIN_TYPE_SECONDARY, PIN_LOGIN_TYPE_SECONDARY, ANVIL_LOGIN_TYPE_SECONDARY
+            NO_LOGIN_TYPE_SECONDARY, COMMAND_LOGIN_TYPE_SECONDARY, PIN_LOGIN_TYPE_SECONDARY, ANVIL_LOGIN_TYPE_SECONDARY, DIALOG_LOGIN_TYPE_SECONDARY
     };
 
     private final AbstractAlixGUI originalGui;
@@ -175,6 +177,8 @@ public final class PasswordsGUI extends AlixGUI {
                 return extra ? PIN_LOGIN_TYPE_SECONDARY : PIN_LOGIN_TYPE;
             case ANVIL:
                 return extra ? ANVIL_LOGIN_TYPE_SECONDARY : ANVIL_LOGIN_TYPE;
+            case DIALOG:
+                return extra ? DIALOG_LOGIN_TYPE_SECONDARY : DIALOG_LOGIN_TYPE;
             default:
                 throw new AlixError("Invalid type: " + type);
         }

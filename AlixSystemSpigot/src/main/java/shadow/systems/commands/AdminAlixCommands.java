@@ -28,6 +28,7 @@ import alix.common.messages.Messages;
 import alix.common.packets.message.MessageWrapper;
 import alix.common.scheduler.AlixScheduler;
 import alix.common.utils.AlixCommonUtils;
+import alix.common.utils.file.managers.IpsCacheFileManager;
 import alix.common.utils.other.throwable.AlixError;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
@@ -92,6 +93,13 @@ public final class AdminAlixCommands implements CommandExecutor {
                             }
                         }
                         break;
+                    }
+                    case "ipinfo": {
+                        Player online = Bukkit.getPlayerExact(arg2);
+                        InetAddress onlineIp = online != null && online.getAddress() != null
+                                ? online.getAddress().getAddress()
+                                : null;
+                        return IpsCacheFileManager.sendDebugInfo(sender, arg2, onlineIp, AlixUtils::sendMessage);
                     }
                     case "migrate": {
                         MigrateType type;
@@ -622,6 +630,7 @@ public final class AdminAlixCommands implements CommandExecutor {
                     sendMessage(sender, Messages.get("admin-commands-section-security"));
                     sendMessage(sender, Messages.get("as-help-panicmode"));
                     sendMessage(sender, Messages.get("as-help-ufw"));
+                    sendMessage(sender, Messages.get("as-help-ipinfo"));
                     sendMessage(sender, "");
                     sendMessage(sender, Messages.get("admin-commands-section-email"));
                     sendMessage(sender, Messages.get("as-help-sendverifyemail"));
@@ -677,6 +686,10 @@ public final class AdminAlixCommands implements CommandExecutor {
                 case "panicmode": {
                     reportPanicModeActivate(sender);
                     return true;
+                }
+                case "ipinfo": {
+                    sendMessage(sender, Messages.get("as-ipinfo-usage", label));
+                    return false;
                 }
                 case "sendverifyemail":
                     EmailHandler.sendVerifyMail(sender, EmailConfig.INSTANCE.email, true, AlixUtils::sendMessage);

@@ -5,8 +5,8 @@ import ua.nanit.limbo.server.Log;
 
 public final class NettySafety {
 
-    public static final int MAX_RECEIVED_SIZE = 1 << 15;//32768
-    private static final NettySafetyException INVALID_ALLOC = NettySafetyException.of("Invalid alloc");
+    public static final int MAX_RECEIVED_SIZE = 1 << 15;//262,144 524,288 1,048,
+    private static final NettySafetyException INVALID_ALLOC = NettySafetyException.of("Invalid alloc (v2)");
     public static final NettySafetyException INVALID_VAR_INT = NettySafetyException.of("Invalid VarInt");
     public static final NettySafetyException INVALID_PACKET_LEN = NettySafetyException.of("NUH-UH");
     public static final NettySafetyException INVALID_BUF = NettySafetyException.of("Invalid buf");
@@ -22,7 +22,7 @@ public final class NettySafety {
     public static void validateUserInputBufAlloc(int allocSize) {
         if (allocSize > MAX_RECEIVED_SIZE || allocSize < 0) {
             if (!NanoLimbo.suppressInvalidPackets) Log.error("Alloc Size: " + allocSize);
-            throw INVALID_ALLOC;
+            throw INVALID_ALLOC.correctStack();
         }
     }
 }

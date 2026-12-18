@@ -3,16 +3,16 @@ package alix.common.antibot.firewall;
 
 import alix.common.antibot.firewall.entry.FireWallEntry;
 import alix.common.antibot.ip.IPUtils;
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 
-public final class FireWallFile extends AlixFileManager {
+public final class FireWallFile extends AlixFileManager implements AlixUtf8File {
 
     FireWallFile() {
         super("firewall.txt", FileType.INTERNAL);
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         String[] s = line.split("\\|");
         var reason = s[1];
         long timeoutAt;

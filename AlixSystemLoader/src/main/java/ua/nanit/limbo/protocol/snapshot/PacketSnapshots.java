@@ -37,7 +37,7 @@ public final class PacketSnapshots {
     public static final int PLAYER_ENTITY_ID = 1;//AlixCommonUtils.random.nextInt(1, );
     public static final UUID PLAYER_UUID = new UUID(0, 0);
     public static final String PLAYER_NAME = "Sex";//...it is imperative we use this exact phrase
-    public static final PacketSnapshot PACKET_LOGIN_SUCCESS;
+    public static final Map<Byte, PacketSnapshot> PACKET_LOGIN_SUCCESS_MAP;
     public static final PacketSnapshot PACKET_JOIN_GAME;
     public static final PacketSnapshot PACKET_SPAWN_POSITION;
     public static final PacketSnapshot PACKET_CONFIG_PLUGIN_MESSAGE;
@@ -97,7 +97,7 @@ public final class PacketSnapshots {
 
     public static final PacketSnapshot MIDDLE_CHUNK = PacketSnapshot.of(new PacketEmptyChunkData());
     //public static final PacketSnapshot UNLOAD_CHUNK = PacketSnapshot.of(new PacketUnloadChunk());
-    public static final List<PacketSnapshot> PACKETS_EMPTY_CHUNKS;
+    public static final PacketSnapshot[] PACKETS_EMPTY_CHUNKS;
     public static final PacketSnapshot PACKET_START_WAITING_CHUNKS;
 
     private PacketSnapshots() {
@@ -171,8 +171,14 @@ public final class PacketSnapshots {
                                 new UserProfile(PacketSnapshots.PLAYER_UUID, PacketSnapshots.PLAYER_NAME), false, 0,
                                 GameMode.SPECTATOR, null, null, 0, true))));
 
-        //float validYaw = 0;
-        PACKET_LOGIN_SUCCESS = PacketSnapshot.of(new PacketLoginSuccess().setUsername(PLAYER_NAME).setUUID(PLAYER_UUID).setSessionId(PLAYER_UUID));
+        Map<Byte, PacketSnapshot> loginSuccessMap = new HashMap<>();
+        for (byte i = 0; i <= PacketLoginSuccess.OPT_COMBIN_CNT; i++) {
+            var packet = new PacketLoginSuccess().setUsername(PLAYER_NAME).setUUID(PLAYER_UUID).setSessionId(PLAYER_UUID);
+            packet.wrapper().setOptions(i);
+
+            loginSuccessMap.put(i, PacketSnapshot.of(packet));
+        }
+        PACKET_LOGIN_SUCCESS_MAP = Map.copyOf(loginSuccessMap);
         //PACKET_PLAYER_POS_AND_LOOK_LEGACY = PacketSnapshot.of(new PacketPlayerPositionAndLook(VALID_XZ, TELEPORT_Y, VALID_XZ, 0.1f, 0, TELEPORT_ID));
         PACKET_PLAYER_POS_AND_LOOK_LEGACY = PacketSnapshot.of(new PacketPlayerPositionAndLook(VALID_XZ, TELEPORT_VALID_Y, VALID_XZ, 0.1f, 0, TELEPORT_VALID_ID));
         PACKET_PLAYER_POS_AND_LOOK = PacketSnapshot.of(new PacketPlayerPositionAndLook(VALID_XZ, TELEPORT_Y, VALID_XZ, 0.1f, 0, TELEPORT_ID));
@@ -269,7 +275,7 @@ public final class PacketSnapshots {
                 emptyChunks.add(PacketSnapshot.of(packetEmptyChunk));
             }
         }
-        PACKETS_EMPTY_CHUNKS = List.of(emptyChunks.toArray(new PacketSnapshot[0]));
+        PACKETS_EMPTY_CHUNKS = emptyChunks.toArray(new PacketSnapshot[0]);
 
         //Log.error("CHUNKS LEN: " + PACKETS_EMPTY_CHUNKS);
     }

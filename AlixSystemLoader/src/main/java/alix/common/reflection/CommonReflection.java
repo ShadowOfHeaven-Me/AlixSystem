@@ -116,7 +116,7 @@ public final class CommonReflection {
         try {
             return Class.forName(name);
         } catch (ClassNotFoundException e) {
-            throw new AlixError(e);
+            throw new AlixException(e);
         }
     }
 
@@ -128,7 +128,7 @@ public final class CommonReflection {
 
             }
         }
-        throw new AlixError("Not found: " + Arrays.toString(names));
+        throw new AlixException("Not found: " + Arrays.toString(names));
     }
 
     public static Class<?> forNameOrNull(String... names) {

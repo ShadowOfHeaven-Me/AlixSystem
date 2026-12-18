@@ -2,7 +2,7 @@ package alix.common.utils.file.update;
 
 import alix.common.AlixCommonMain;
 import alix.common.environment.ServerEnvironment;
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 import alix.loaders.bukkit.BukkitAlixMain;
 import alix.loaders.velocity.VelocityAlixMain;
 import lombok.SneakyThrows;

@@ -26,7 +26,7 @@ public interface CompressionSupplier {
     }
 
     static boolean compressDisabled(Packet packet, Version version, State state) {
-        return !COMPRESSION_ENABLED || version.lessOrEqual(Version.V1_7_6) || !State.isCompressible(state, packet.getClass());
+        return !COMPRESSION_ENABLED || version.lessOrEqual(Version.V1_7_6) || !State.isCompressible(state, version, packet.getClass());
     }
 
     static CompressionSupplier supply0(CompressionHandler handler) {

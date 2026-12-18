@@ -51,18 +51,23 @@ public final class PanicModeManager {
 
     public static boolean deactivate(String reason) {
         synchronized (LOCK) {
-            if (!PANIC_MODE.compareAndSet(true, false)) return false;
-
-            Log.warning(reason + " Disabling panic mode! All IPs may now connect!");
-            return true;
+            return deactivate0(reason);
         }
+    }
+
+    //avoid deadlock
+    private static boolean deactivate0(String reason) {
+        if (!PANIC_MODE.compareAndSet(true, false)) return false;
+
+        Log.warning(reason + " Disabling panic mode! All IPs may now connect!");
+        return true;
     }
 
     public static boolean lock(String reason) {
         synchronized (LOCK) {
             if (!LOCKED.compareAndSet(false, true)) return false;
 
-            deactivate(reason);
+            deactivate0(reason);
             Log.warning(reason + " Panic mode has been disabled - it will not trigger again, manually or automatically, until re-enabled.");
             return true;
         }

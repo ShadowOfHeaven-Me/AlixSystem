@@ -4,4 +4,8 @@ public interface RateLimiter {
 
     boolean tryAcquire();
 
+    RateLimiterState snapshot();
+
+    void restore(RateLimiterState state);
+
 }

@@ -186,10 +186,10 @@ public final class AlixCommonUtils {
     }
 
     static InetSocketAddress proxyAddress(Channel channel) {
-        var addr = channel.attr(VarIntFrameDecoder.PROXY_ADDRESS_KEY).get();
-        if (addr == null)
-            AlixCommonMain.logWarning("Channel " + channel + " lacks an inet address assigned from proxy, despite proxy set-up!");
-        return addr;
+        //just ignore for now
+        /*if (addr == null)
+            AlixCommonMain.logWarning("Channel " + channel + " lacks an inet address assigned from proxy, despite proxy set-up!");*/
+        return channel.attr(VarIntFrameDecoder.PROXY_ADDRESS_KEY).get();
     }
 
     static InetSocketAddress getAddress(SocketAddress address) {

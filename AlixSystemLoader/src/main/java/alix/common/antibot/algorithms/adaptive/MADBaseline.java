@@ -13,13 +13,25 @@ final class MADBaseline {
         window = new double[size];
     }
 
+    int count() {
+        return count;
+    }
+
     void add(double x) {
         window[idx] = x;
         idx = (idx + 1) % window.length;
         count = Math.min(count + 1, window.length);
     }
 
+    void addRepeated(double x, int times) {
+        int n = Math.min(times, window.length);
+        for (int i = 0; i < n; i++) {
+            add(x);
+        }
+    }
+
     double median() {
+        if (count == 0) return 0.0;
         double[] c = Arrays.copyOf(window, count);
         Arrays.sort(c);
         return c[c.length / 2];

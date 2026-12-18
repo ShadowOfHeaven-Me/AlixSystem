@@ -83,6 +83,8 @@ public final class PacketSnapshot implements PacketOut {
     public static CompressionSupplier compress(Channel channel) {
         /*if (channel == null)
             return CompressionSupplier.NULL_SUPPLIER;*/
+        /*if (!State.isCompressible(state, version, clazz))
+            return CompressionSupplier.NULL_SUPPLIER;*/
 
         return channel.eventLoop().inEventLoop() ? CompressionSupplier.supply(CompressionHandler.getHandler(channel)) : CompressionSupplier.GLOBAL;
     }

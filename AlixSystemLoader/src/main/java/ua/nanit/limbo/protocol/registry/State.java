@@ -2,6 +2,7 @@ package ua.nanit.limbo.protocol.registry;
 
 import alix.common.utils.netty.safety.NettySafety;
 import alix.common.utils.other.throwable.AlixError;
+import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
@@ -19,6 +20,7 @@ import ua.nanit.limbo.protocol.packets.login.*;
 import ua.nanit.limbo.protocol.packets.login.cookies.PacketInLoginCookieResponse;
 import ua.nanit.limbo.protocol.packets.login.cookies.PacketOutLoginCookieRequest;
 import ua.nanit.limbo.protocol.packets.login.disconnect.PacketLoginDisconnect;
+import ua.nanit.limbo.protocol.packets.login.options.PacketOptionsApplied;
 import ua.nanit.limbo.protocol.packets.play.*;
 import ua.nanit.limbo.protocol.packets.play.animation.PacketPlayInAnimation;
 import ua.nanit.limbo.protocol.packets.play.animation.PacketPlayOutAnimation;
@@ -35,6 +37,8 @@ import ua.nanit.limbo.protocol.packets.play.config.PacketPlayOutReconfigure;
 import ua.nanit.limbo.protocol.packets.play.cookie.PacketPlayInCookieResponse;
 import ua.nanit.limbo.protocol.packets.play.cookie.PacketPlayOutCookieRequest;
 import ua.nanit.limbo.protocol.packets.play.cookie.PacketPlayOutCookieStore;
+import ua.nanit.limbo.protocol.packets.play.dialog.PacketPlayInCustomClickAction;
+import ua.nanit.limbo.protocol.packets.play.dialog.PacketPlayOutClearDialog;
 import ua.nanit.limbo.protocol.packets.play.dialog.PacketPlayOutShowDialog;
 import ua.nanit.limbo.protocol.packets.play.disconnect.PacketPlayOutDisconnect;
 import ua.nanit.limbo.protocol.packets.play.entity.PacketPlayOutEntityMetadata;
@@ -58,9 +62,9 @@ import ua.nanit.limbo.protocol.packets.play.payload.PacketPlayOutPluginMessage;
 import ua.nanit.limbo.protocol.packets.play.ping.PacketPlayInPong;
 import ua.nanit.limbo.protocol.packets.play.ping.PacketPlayOutPing;
 import ua.nanit.limbo.protocol.packets.play.rename.PacketPlayInItemRename;
-import ua.nanit.limbo.protocol.packets.play.sound.PacketPlayOutSound;
 import ua.nanit.limbo.protocol.packets.play.resourcepack.PacketPlayInResourcePackResponse;
 import ua.nanit.limbo.protocol.packets.play.resourcepack.PacketPlayOutResourcePack;
+import ua.nanit.limbo.protocol.packets.play.sound.PacketPlayOutSound;
 import ua.nanit.limbo.protocol.packets.play.teleport.PacketPlayInTeleportConfirm;
 import ua.nanit.limbo.protocol.packets.play.tick.PacketPlayInTickEnd;
 import ua.nanit.limbo.protocol.packets.play.transaction.PacketPlayInTransaction;
@@ -74,7 +78,8 @@ import ua.nanit.limbo.protocol.packets.status.PacketStatusResponse;
 import ua.nanit.limbo.protocol.snapshot.PacketSnapshot;
 import ua.nanit.limbo.util.map.DefaultVersionMap;
 
-import java.util.*;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 
@@ -101,6 +106,7 @@ public enum State {
             serverBound.registerRetrooper(PacketLoginPluginResponse::new, PacketType.Login.Client.LOGIN_PLUGIN_RESPONSE);
             serverBound.registerRetrooper(() -> PacketLoginAcknowledged.INSTANCE, PacketType.Login.Client.LOGIN_SUCCESS_ACK);
             serverBound.registerRetrooper(PacketInLoginCookieResponse::new, PacketType.Login.Client.COOKIE_RESPONSE);
+            serverBound.registerRetrooper(() -> PacketOptionsApplied.INSTANCE, PacketType.Login.Client.OPTIONS_APPLIED);
 
             clientBound.registerRetrooper(PacketLoginDisconnect::new, PacketType.Login.Server.DISCONNECT);
             clientBound.registerRetrooper(PacketLoginSuccess::new, PacketType.Login.Server.LOGIN_SUCCESS);
@@ -150,8 +156,10 @@ public enum State {
             serverBound.registerRetrooper(PacketPlayInReconfigureAck::new, PacketType.Play.Client.CONFIGURATION_ACK);
             serverBound.registerRetrooper(PacketInPlayKeepAlive::new, PacketType.Play.Client.KEEP_ALIVE);
             serverBound.registerRetrooper(PacketPlayInResourcePackResponse::new, PacketType.Play.Client.RESOURCE_PACK_STATUS);
+            serverBound.registerRetrooper(PacketPlayInCustomClickAction::new, PacketType.Play.Client.CUSTOM_CLICK_ACTION);
 
             clientBound.registerRetrooper(PacketPlayOutShowDialog::new, PacketType.Play.Server.SHOW_DIALOG);
+            clientBound.registerRetrooper(PacketPlayOutClearDialog::new, PacketType.Play.Server.CLEAR_DIALOG);
             clientBound.registerRetrooper(PacketPlayOutTransaction::new, PacketType.Play.Server.WINDOW_CONFIRMATION);
             clientBound.registerRetrooper(PacketPlayOutPluginMessage::new, PacketType.Play.Server.PLUGIN_MESSAGE);
             clientBound.registerRetrooper(PacketPlayOutPing::new, PacketType.Play.Server.PING);
@@ -225,7 +233,11 @@ public enum State {
 
     public static State getState(Packet packet) {
         //Log.error("getState: " + packet + " STATE: " + ProtocolMappings.clazzToState.get(packet));
-        return packet instanceof PacketSnapshot snapshot ? snapshot.state : ProtocolMappings.clazzToState.get(packet.getClass());
+        return packet instanceof PacketSnapshot snapshot ? snapshot.state : getState0(packet.getClass());
+    }
+
+    public static State getState0(Class<? extends Packet> clazz) {
+        return ProtocolMappings.clazzToState.get(clazz);
     }
 
     public static DefaultVersionMap<Class<? extends PacketWrapper<?>>> getWrapperClasses(Packet packet) {
@@ -233,29 +245,35 @@ public enum State {
     }
 
     //Will not fully work, but may stay for now
-    public static boolean isCompressible(State state, Class<? extends Packet> clazz) {
-        switch (state) {
-            case HANDSHAKING:
-            case STATUS:
-                return false;
-            case LOGIN:
-                //PacketLoginDisconnect is compressible after COMPRESSION SET
-                return clazz == PacketLoginSuccess.class || clazz == PacketLoginPluginRequest.class;
-            case PLAY:
-            case CONFIGURATION:
-                return true;
-            default:
-                throw new AlixError("Invalid state: " + state + ", clazz " + clazz);
-        }
+    public static boolean isCompressible(State state, Version version, Class<? extends Packet> clazz) {
+        return switch (state) {
+            case HANDSHAKING, STATUS -> false;
+            //PacketLoginDisconnect is compressible after COMPRESSION SET
+            case LOGIN -> version.less(Version.V26_4) && (clazz == PacketLoginSuccess.class || clazz == PacketLoginPluginRequest.class);
+            case PLAY, CONFIGURATION -> true;
+            default -> throw new AlixError("Invalid state: " + state + ", clazz " + clazz);
+        };
     }
 
     public static State getHandshakeStateId(int stateId) {
         return switch (stateId) {
             case 1 ->//status
-                    State.STATUS;//login
-            case 2, 3 ->//transfer (same sequence as login)
+                    State.STATUS;
+            case 2, //login
+                 3 ->//transfer (same sequence as login)
                     State.LOGIN;
-            default -> throw NettySafety.INVALID_INTENTION;
+            default -> throw NettySafety.INVALID_INTENTION.correctStack();
+        };
+    }
+
+    public static State fromRetrooper(ConnectionState retrooperState) {
+        if (retrooperState == null) return null;
+        return switch (retrooperState) {
+            case HANDSHAKING -> HANDSHAKING;
+            case STATUS -> STATUS;
+            case LOGIN -> LOGIN;
+            case PLAY -> PLAY;
+            case CONFIGURATION -> CONFIGURATION;
         };
     }
 
@@ -317,6 +335,7 @@ public enum State {
 
             this.register1(packet, idFunc);
         }
+
         private void register1(Supplier<T> packet, ToIntFunction<Version> idFunc) {
             for (Version ver : Version.values()) {
                 if (!ver.isSupported()) continue;

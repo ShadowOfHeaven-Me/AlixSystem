@@ -1,12 +1,12 @@
 package alix.common.data.settings;
 
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 import lombok.SneakyThrows;
 
 import java.util.Arrays;
 import java.util.List;
 
-public final class ServerSettings extends AlixFileManager {
+public final class ServerSettings extends AlixFileManager implements AlixUtf8File {
 
     final Object[] data = new Object[Setting.count()];
     final List<Object> writeable = Arrays.asList(this.data);
@@ -33,7 +33,7 @@ public final class ServerSettings extends AlixFileManager {
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         int idx = this.idx++;
 
         this.data[idx] = Setting.of(idx).parse(line);

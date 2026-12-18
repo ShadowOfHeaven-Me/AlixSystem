@@ -13,7 +13,8 @@ public enum AlixLanguage {
     POLISH("pl");
 
     public static final Set<String> SUPPORTED_LANGUAGES = Arrays.stream(values()).map(AlixLanguage::getCode).collect(Collectors.toSet());
-    public static final String DEFAULT_LANGUAGE = ENGLISH.code;
+    public static final AlixLanguage DEFAULT = ENGLISH;
+    public static final String DEFAULT_LANGUAGE = DEFAULT.code;
     @Getter
     private final String code;
 

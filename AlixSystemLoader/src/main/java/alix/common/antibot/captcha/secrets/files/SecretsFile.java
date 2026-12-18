@@ -1,9 +1,9 @@
 package alix.common.antibot.captcha.secrets.files;
 
-import alix.common.utils.file.AlixFileManager;
+import alix.common.utils.file.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 
-public final class SecretsFile extends AlixFileManager {
+public final class SecretsFile extends AlixFileManager implements AlixUtf8File {
 
     private final YamlConfiguration config;
 
@@ -17,7 +17,7 @@ public final class SecretsFile extends AlixFileManager {
     }
 
     @Override
-    protected void loadLine(String line) {
+    public void loadLine(String line) {
         throw new UnsupportedOperationException();
     }
 }

@@ -23,7 +23,7 @@ public final class Password {
     private final HashingAlgorithm hashing;
     private final String salt;
     private final PasswordMatcher matcher;
-    //private final String savablePassword;
+    //update DatabaseUpdater offset if field count changes
 
     private Password(String hashedPassword, byte hashId, String salt, byte matcherId) {
         this(hashedPassword, hashId, salt, matcherOfId(matcherId));
@@ -104,42 +104,11 @@ public final class Password {
         return fromUnhashed(new String(RANDOM_CHAR_ITERATOR.next(length)));
     }
 
-/*    public static Password fromHashed(String hashedPassword, byte hashId) {
-        return new Password(hashedPassword, hashId);
-    }*/
-
-/*    public static Password generatePseudoRandom(String generationBase) {
-        byte hashId = 1;
-        return new Password(ofHashId(hashId).hash(generationBase), hashId);
-    }*/
-
     private static final Password SHARED_EMPTY = new Password(null, (byte) 0, "", ALIX_FORMAT);
-
-/*    public static void write(Password password, ByteArrayDataOutput output) {
-        if (!password.isSet()) {
-            output.writeByte(-1);
-            return;
-        }
-
-        output.writeByte(password.getHashId());
-        byte[] passBytes = password.getHashedPassword().getBytes(StandardCharsets.UTF_8);
-        output.writeShort(passBytes.length);
-        output.write(passBytes);
-    }*/
 
     public static Password empty() {
         return SHARED_EMPTY;
     }
-
-/*    public static Password read(ByteArrayDataInput input) {
-        byte hashId = input.readByte();
-        if (hashId == -1) return empty();
-        short length = input.readShort();
-
-        byte[] passBytes = new byte[length];
-        input.readFully(passBytes);
-        return fromHashed(new String(passBytes, StandardCharsets.UTF_8), hashId);
-    }*/
 
     public static Password commonHash(String str) {
         var algo = Hashing.SHA256_MIGRATE;
@@ -182,18 +151,16 @@ public final class Password {
         if (password.equals("null"))
             return empty();
 
-        switch (s.length) {
-            case 1:
-                return fromUnhashed(password); //the old formatting support - we know it's unhashed since the hashing id was not saved
-            case 2:
-                return new Password(password, Byte.parseByte(s[1]), "", ALIX_FORMAT);//support old, unsalted passwords read
-            case 3:
-                return new Password(password, Byte.parseByte(s[1]), s[2], ALIX_FORMAT);
-            case 4:
-                return new Password(password, Byte.parseByte(s[1]), s[2], Byte.parseByte(s[3]));
-            default:
-                throw new AlixError("Invalid saved password: '" + savedPassword + "' for saved length " + s.length + " with saved parts " + Arrays.toString(s) + "!");
-        }
+        return switch (s.length) {
+            case 1 ->
+                    fromUnhashed(password); //the old formatting support - we know it's unhashed since the hashing id was not saved
+            case 2 ->
+                    new Password(password, Byte.parseByte(s[1]), "", ALIX_FORMAT);//support old, unsalted passwords read
+            case 3 -> new Password(password, Byte.parseByte(s[1]), s[2], ALIX_FORMAT);
+            case 4 -> new Password(password, Byte.parseByte(s[1]), s[2], Byte.parseByte(s[3]));
+            default ->
+                    throw new AlixError("Invalid saved password: '" + savedPassword + "' for saved length " + s.length + " with saved parts " + Arrays.toString(s) + "!");
+        };
     }
 
     public static Password fromDatabase(

@@ -28,6 +28,7 @@ import alix.common.packets.message.MessageWrapper;
 import alix.common.scheduler.AlixScheduler;
 import alix.common.utils.AlixCommonUtils;
 import alix.common.utils.AlixMathUtils;
+import alix.common.utils.file.managers.IpsCacheFileManager;
 import alix.velocity.Main;
 import alix.velocity.server.impl.VelocityLimboIntegration;
 import alix.velocity.utils.AlixUtils;
@@ -145,6 +146,20 @@ public final class AlixSystemCommand {
                             }
 
                             return SINGLE_SUCCESS;
+                        })
+                )
+        );
+
+        root.then(LiteralArgumentBuilder.<CommandSource>literal("ipinfo")
+                .then(RequiredArgumentBuilder.<CommandSource, String>argument("target", StringArgumentType.greedyString())
+                        .suggests(USERNAME_SUGGESTIONS)
+                        .executes(context -> {
+                            CommandSource sender = context.getSource();
+                            String target = StringArgumentType.getString(context, "target").trim();
+                            InetAddress onlineIp = Main.PLUGIN.getServer().getPlayer(target)
+                                    .map(p -> p.getRemoteAddress().getAddress())
+                                    .orElse(null);
+                            return IpsCacheFileManager.sendDebugInfo(sender, target, onlineIp, AlixUtils::sendMessage) ? SINGLE_SUCCESS : 0;
                         })
                 )
         );
@@ -705,6 +720,7 @@ public final class AlixSystemCommand {
         sendMessage(sender, Messages.get("admin-commands-section-security"));
         sendMessage(sender, Messages.get("admin-commands-panicmode"));
         sendMessage(sender, Messages.get("admin-commands-ufw"));
+        sendMessage(sender, Messages.get("admin-commands-ipinfo"));
         sendMessage(sender, "");
 
         sendMessage(sender, Messages.get("admin-commands-section-email"));

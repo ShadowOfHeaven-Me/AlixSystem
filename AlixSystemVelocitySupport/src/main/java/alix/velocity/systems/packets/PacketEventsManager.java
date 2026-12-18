@@ -15,7 +15,7 @@ public final class PacketEventsManager {
 
     public static void init(PluginContainer pluginContainer, VelocityServer server, Logger logger, Path dataDirectory) {
         PacketEvents.setAPI(VelocityPacketEventsBuilder.build(server, pluginContainer, logger, dataDirectory, new PacketEventsSettings()
-                .reEncodeByDefault(false).timeStampMode(TimeStampMode.NONE).fullStackTrace(NanoLimbo.debugMode)));
+                        .checkForUpdates(false).reEncodeByDefault(false).timeStampMode(TimeStampMode.NONE).fullStackTrace(NanoLimbo.debugMode)));
         PacketEvents.getAPI().init();
     }
 

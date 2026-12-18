@@ -1,11 +1,12 @@
 package alix.common.connection.vpn.serializer;
 
 import alix.common.connection.vpn.IPInfo;
-import alix.common.connection.vpn.ProxyType;
+import alix.common.connection.vpn.proxy.ProxyType;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 public final class IPInfoBinarySerializer {
 
@@ -52,7 +53,7 @@ public final class IPInfoBinarySerializer {
 
         // 6. ISP (Length-prefixed string)
         String isp = info.getIsp() != null ? info.getIsp() : "Unknown";
-        byte[] ispBytes = isp.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] ispBytes = isp.getBytes(StandardCharsets.UTF_8);
         int ispLen = Math.min(ispBytes.length, 255); // Cap at 255 bytes
         out.writeByte(ispLen);
         out.write(ispBytes, 0, ispLen);
@@ -93,7 +94,7 @@ public final class IPInfoBinarySerializer {
         int ispLen = in.readByte() & 0xFF;
         byte[] ispBytes = new byte[ispLen];
         in.readFully(ispBytes);
-        String isp = new String(ispBytes, java.nio.charset.StandardCharsets.UTF_8);
+        String isp = new String(ispBytes, StandardCharsets.UTF_8);
 
         return new IPInfo.Builder(ipStr, provider)
                 .country(country)
@@ -149,9 +150,9 @@ public final class IPInfoBinarySerializer {
     private static String decodeProvider(int id) {
         return switch (id) {
             case 1 -> "ip-api.com";
-            case 2 -> "IP2Location";
+            case 2 -> "ip2location";
             case 3 -> "proxycheck.io (v3)";
-            case 4 -> "Kauri (Funkemunky)";
+            case 4 -> "kauri (funkemunky)";
             case 5 -> "ipapi.is";
             case 6 -> "vpndetection.io";
             case 7 -> "PaperStream Intel";

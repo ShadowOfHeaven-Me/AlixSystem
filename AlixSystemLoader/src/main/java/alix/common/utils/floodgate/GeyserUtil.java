@@ -1,7 +1,6 @@
 package alix.common.utils.floodgate;
 
 import io.netty.channel.Channel;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,14 +15,18 @@ public final class GeyserUtil {
         this.isFloodgatePresent = isFloodgatePresent;
     }
 
+    public boolean isGeyserPresent() {
+        return isGeyserPresent;
+    }
+
     public boolean isFloodgatePresent() {
         return isFloodgatePresent;
     }
 
     @Nullable
-    public Object getBedrockPlayer(Player player) {
+    public Object getBedrockPlayer(UUID uuid) {
         if (!isFloodgatePresent) return null;
-        return FloodgateAccess.getBedrockPlayer(player);
+        return FloodgateAccess.getBedrockPlayer(uuid);
     }
 
     @Nullable

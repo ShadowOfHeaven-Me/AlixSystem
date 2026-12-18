@@ -1,13 +1,10 @@
 package alix.loaders.bukkit;
 
-import alix.common.AlixCommonMain;
 import alix.common.AlixMain;
 import alix.common.MainClass;
 import alix.common.logger.AlixLoggerProvider;
 import alix.common.logger.LoggerAdapter;
 import alix.common.logger.plugin.BukkitAlixLogger;
-import alix.common.messages.language.AlixLanguage;
-import alix.common.utils.config.ConfigProvider;
 import alix.common.utils.file.update.FileUpdater;
 import alix.common.utils.other.throwable.AlixError;
 import alix.common.utils.other.throwable.AlixException;
@@ -19,11 +16,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.file.Path;
-import java.util.Set;
 import java.util.logging.Logger;
-
-import static alix.common.messages.language.AlixLanguage.DEFAULT_LANGUAGE;
-import static alix.common.messages.language.AlixLanguage.SUPPORTED_LANGUAGES;
 
 @MainClass
 public final class BukkitAlixMain extends JavaPlugin implements AlixLoggerProvider, AlixMain {
@@ -55,60 +48,9 @@ public final class BukkitAlixMain extends JavaPlugin implements AlixLoggerProvid
         } else this.plugin = loader.instantiatePlugin(BOOTSTRAP_CLASS, JavaPlugin.class, this);*/
     }
 
-/*    private void replaceLogger() {
-        Field f2 = null;
-        for (Field f : JavaPlugin.class.getDeclaredFields()) {
-            f.setAccessible(true);
-            if (Logger.class.isAssignableFrom(f.getType())) {
-                f2 = f;
-                break;
-            }
-        }
-        assert f2 != null : "No Logger variable found at JavaPlugin.class - " + Arrays.toString(JavaPlugin.class.getDeclaredFields());
-        try {
-            f2.set(this, new AlixPluginLogger());
-        } catch (IllegalAccessException e) {
-            throw new ExceptionInInitializerError(e);
-        }
-        *//*switch (ServerEnvironment.getEnvironment()) {
-            case SPIGOT: {
-                try {
-                    Field f2 = null;
-                    ArrayList<String> debug = new ArrayList<>();
-                    for (Field f : PluginLogger.class.getDeclaredFields()) {
-                        f.setAccessible(true);
-                        debug.add(f.getName() + " " + f.getType());
-                        if (f.getType() == String.class) {
-                            f2 = f;
-                            break;
-                        }
-                    }
-                    if (f2 == null) throw new ExceptionInInitializerError("Broken. Debug: " + debug.toString());
-
-                    f2.set(super.getLogger(), "\u001B[1;31m" + "[AlixSystem]" + "\u001B[0m ");
-                } catch (Exception e) {
-                    throw new ExceptionInInitializerError(e);
-                }
-                break;
-            }
-
-            case PAPER: {
-                *//**//*getLogger().info(this.getLogger().getClass().getSimpleName()
-                        + " " + Arrays.toString(this.getLogger().getClass().getDeclaredFields())
-                        + " " + Arrays.toString(this.getLogger().getClass().getDeclaredMethods())
-                        + " " + Arrays.toString(this.getClass().getDeclaredMethods()));*//**//*
-                break;
-            }
-
-            default:
-                throw new AssertionError("The fuq: " + ServerEnvironment.getEnvironment());
-        }*//*
-    }*/
-
     @Override
     public void onLoad() {
         mainServerThread = Thread.currentThread();
-        //CommonReflection.set(CommonReflection.getFieldAccessibleByType(JavaPlugin.class, Logger.class), this, this.logger);
         this.bootstrap.onLoad();
     }
 
@@ -120,11 +62,6 @@ public final class BukkitAlixMain extends JavaPlugin implements AlixLoggerProvid
     @Override
     public void onDisable() {
         this.bootstrap.onDisable();
-        /*try {
-            this.bootstrap.onDisable();
-        } finally {
-            this.loader.close();
-        }*/
     }
 
     @NotNull

@@ -1,27 +1,32 @@
 package alix.common.connection.vpn.impl;
 
-import alix.common.connection.vpn.CheckResultHolder;
+import alix.common.connection.vpn.check.CheckResultHolder;
 import alix.common.connection.vpn.IPInfo;
-import alix.common.connection.vpn.ProxyCheck;
-import alix.common.connection.vpn.ProxyType;
+import alix.common.connection.vpn.proxy.ProxyCheck;
+import alix.common.connection.vpn.proxy.ProxyCheckType;
+import alix.common.connection.vpn.proxy.ProxyType;
 import alix.common.connection.vpn.utils.DailyUTCRateLimiter;
 import alix.common.connection.vpn.utils.RateLimiter;
-import com.google.gson.JsonElement;
+import alix.common.utils.file.managers.RateLimitersFileManager;
 import com.google.gson.JsonObject;
 
 public final class IPApiIsImpl implements ProxyCheck {
 
-    private final RateLimiter rateLimiter = new DailyUTCRateLimiter(1000);
+    private final RateLimiter rateLimiter = RateLimitersFileManager.register(this.type(), new DailyUTCRateLimiter(1000));
 
     @Override
     public CheckResultHolder isProxy(String address) {
-        if (!rateLimiter.tryAcquire()) return CheckResultHolder.UNAVAILABLE;
+        if (!rateLimiter.tryAcquire())
+            return CheckResultHolder.unavailable("local daily rate limit exceeded (1000/day)");
 
-        JsonElement out = ProxyCheck.getResponse("https://api.ipapi.is/?q=" + address);
-        if (out == null || !out.isJsonObject()) return CheckResultHolder.UNAVAILABLE;
+        ProxyCheck.JsonObjectResult res = ProxyCheck.fetchJsonObject("https://api.ipapi.is/?q=" + address);
+        if (!res.isSuccess())
+            return CheckResultHolder.unavailable(res.failureReason());
 
-        JsonObject root = out.getAsJsonObject();
-        IPInfo.Builder builder = new IPInfo.Builder(address, "ipapi.is");
+        JsonObject root = res.json();
+        if (ProxyCheck.has(root, "error"))
+            return CheckResultHolder.unavailable(() -> "API error in response: " + ProxyCheck.summarize(root));
+        IPInfo.Builder builder = new IPInfo.Builder(address, this.type());
 
         boolean isTor = ProxyCheck.has(root, "is_tor") && root.get("is_tor").getAsBoolean();
         boolean isVpn = ProxyCheck.has(root, "is_vpn") && root.get("is_vpn").getAsBoolean();
@@ -64,5 +69,10 @@ public final class IPApiIsImpl implements ProxyCheck {
 
         IPInfo info = builder.build();
         return isProxyFlag ? CheckResultHolder.proxy(info) : CheckResultHolder.nonProxy(info);
+    }
+
+    @Override
+    public ProxyCheckType type() {
+        return ProxyCheckType.IP_API_IS;
     }
 }

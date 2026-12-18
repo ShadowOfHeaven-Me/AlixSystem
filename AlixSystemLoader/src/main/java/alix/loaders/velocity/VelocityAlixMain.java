@@ -30,7 +30,7 @@ import static alix.common.messages.language.AlixLanguage.DEFAULT_LANGUAGE;
 import static alix.common.messages.language.AlixLanguage.SUPPORTED_LANGUAGES;
 
 @MainClass
-@Plugin(id = "alixsystem", name = "AlixSystem", version = "1.5.1 (DEV-1)", description = "AntiBot & Login System", url = "https://builtbybit.com/resources/alixvelocity.61304/",
+@Plugin(id = "alixsystem", name = "AlixSystem", version = "2.0.0", description = "AntiBot & Login System", url = "https://builtbybit.com/resources/alixvelocity.61304/",
         authors = "ShadowOfHeaven", dependencies = {@Dependency(id = "floodgate", optional = true), @Dependency(id = "geyser", optional = true)})
 public final class VelocityAlixMain implements AlixLoggerProvider, AlixMain {
 

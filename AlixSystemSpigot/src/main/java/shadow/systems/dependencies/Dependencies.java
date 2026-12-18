@@ -36,7 +36,7 @@ public final class Dependencies {
 
     @Nullable
     public static Object getBedrockPlayer(Player player) {
-        return util.getBedrockPlayer(player);
+        return util.getBedrockPlayer(player.getUniqueId());
     }
 
     @Nullable

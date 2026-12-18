@@ -7,6 +7,8 @@ import alix.common.antibot.firewall.FireWallManager;
 import alix.common.antibot.firewall.ataraxia.AlixAtaraxia;
 import alix.common.scheduler.AlixScheduler;
 import alix.common.utils.formatter.AlixFormatter;
+import io.netty.channel.Channel;
+import ua.nanit.limbo.integration.LimboIntegration;
 
 import java.net.InetAddress;
 import java.util.Deque;
@@ -59,19 +61,12 @@ public final class AntiBotStatistics {
         return FireWallManager.getTotalBlocked();
     }
 
-    public ConnectionVerdict incrementConnections(InetAddress addr) {
-        return incrementConnections(addr, 1);
+    public ConnectionVerdict incrementConnections(InetAddress addr, Channel channel) {
+        return this.incrementConnections0(addr, LimboIntegration.synSuspicion(channel));
     }
 
-    //weight: see AdaptiveAnomalyDetector#onConnection(InetAddress, int). currentCps/panic-mode stay
-    //unweighted on purpose - those track the literal raw connection rate for the CPS display and the
-    //global-panic circuit breaker, not per-source suspicion.
-    //
-    //Returns AdaptiveAnomalyDetector's verdict instead of discarding it - callers used to increment the
-    //stats and throw the result away, so ELEVATED's RATE_LIMITED verdict never actually rejected a
-    //connection; only ATTACK's FIREWALLED side effect had any real effect. Callers now branch on this.
-    public ConnectionVerdict incrementConnections(InetAddress addr, int weight) {
-        ConnectionVerdict verdict = AdaptiveAnomalyDetector.onConnection(addr, weight);
+    private ConnectionVerdict incrementConnections0(InetAddress addr, int synSuspicion) {
+        ConnectionVerdict verdict = AdaptiveAnomalyDetector.onConnection(addr, synSuspicion);
         this.currentCps.increment();
 
         this.panicIfNecessary();

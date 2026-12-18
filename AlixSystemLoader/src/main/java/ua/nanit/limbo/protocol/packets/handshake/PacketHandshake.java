@@ -13,6 +13,8 @@ import ua.nanit.limbo.server.LimboServer;
 import ua.nanit.limbo.server.Log;
 import ua.nanit.limbo.util.domain.DomainUtils;
 
+import java.util.Map;
+
 import static com.github.retrooper.packetevents.wrapper.handshaking.client.WrapperHandshakingClientHandshake.ConnectionIntention;
 
 public final class PacketHandshake implements PacketIn, NoPacketCache {
@@ -20,8 +22,9 @@ public final class PacketHandshake implements PacketIn, NoPacketCache {
     public static final AttributeKey<String> HANDSHAKE_HOST = AttributeKey.valueOf("alix-joined-with-ip");
 
     private Version version;
-    private String host, extractedHost;
-    private int port;
+    private String host, extractedHost, transferHost;
+    private int port, transferPort;
+    private Map<String, String> transferProperties = Map.of();
     private int intention;
 
     public Version getVersion() {
@@ -57,15 +60,20 @@ public final class PacketHandshake implements PacketIn, NoPacketCache {
         return this.extractedHost;
     }
 
-    private String getExtractedHost0() {
-        if (!cfgHostName.isEmpty())
-            return cfgHostName;
-
-        return DomainUtils.extractHost(this.host);
+    public String getTransferHost() {
+        return this.transferHost;
     }
 
     public int getPort() {
         return cfgPort >= 0 ? cfgPort : this.port;
+    }
+
+    public int getTransferPort() {
+        return cfgPort >= 0 ? cfgPort : this.transferPort;
+    }
+
+    public Map<String, String> getTransferProperties() {
+        return this.transferProperties;
     }
 
     public State getNextState() {
@@ -95,13 +103,25 @@ public final class PacketHandshake implements PacketIn, NoPacketCache {
         this.host = msg.readString();
 
         switch (this.host) {
-            case "matscan" -> throw NettySafety.MAT_SCAN;
+            case "matscan" -> throw NettySafety.MAT_SCAN.correctStack();
             //we cannot exactly do this for all invalid hosts, some are purposefully modified (for e.g. to include extra info at handshake)
-            case "aaa" -> throw NettySafety.INVALID_HOST;
+            case "aaa" -> throw NettySafety.INVALID_HOST.correctStack();
         }
-        this.extractedHost = this.getExtractedHost0();
+        var parsed = DomainUtils.parseHost(this.host);
         this.port = msg.readUnsignedShort();
         this.intention = msg.readVarInt();
+
+        if (!parsed.isValid()) {
+            this.extractedHost = DomainUtils.INVALID_HOST;
+            this.transferHost = DomainUtils.INVALID_HOST;
+            this.transferPort = this.port;
+            this.transferProperties = Map.of();
+        } else {
+            this.extractedHost = !cfgHostName.isEmpty() ? cfgHostName : parsed.actualHost();
+            this.transferHost = !cfgHostName.isEmpty() ? cfgHostName : parsed.transferHost();
+            this.transferPort = parsed.hasOriginal() ? parsed.originalPort() : this.port;
+            this.transferProperties = parsed.properties();
+        }
         //validate intention
         //this.getNextState(); handled in PacketHandler
     }

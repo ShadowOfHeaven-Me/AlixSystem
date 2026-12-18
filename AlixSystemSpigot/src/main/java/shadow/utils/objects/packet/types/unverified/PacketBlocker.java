@@ -132,6 +132,7 @@ public class PacketBlocker implements PacketProcessor {
             case PIN:
                 return new GUIPacketBlocker(previousBlocker);
             case ANVIL:
+            case DIALOG:
                 return new AnvilGUIPacketBlocker(previousBlocker);
             default:
                 throw new AlixError("Invalid: " + type);
@@ -148,6 +149,7 @@ public class PacketBlocker implements PacketProcessor {
             case PIN:
                 return new GUIPacketBlocker(user, tempUser);
             case ANVIL:
+            case DIALOG:
                 return new AnvilGUIPacketBlocker(user, tempUser);
             default:
                 throw new AlixError("Invalid: " + type);

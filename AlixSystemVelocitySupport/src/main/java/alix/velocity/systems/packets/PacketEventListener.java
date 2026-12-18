@@ -142,8 +142,8 @@ public final class PacketEventListener extends PacketListenerAbstract {
                     LimboJoinProfiler.update(channel, ConnectionStage.SERVER_ENCRYPTION_REQUEST_RECEIVED);
 
                     var packet = new WrapperLoginClientEncryptionResponse(event);
-                    event.setCancelled(true);
-                    this.onEncryptionResponse(packet, user, channel);
+                    if (this.onEncryptionResponse(packet, user, channel))
+                        event.setCancelled(true);
                 }
             }
             return;
@@ -186,14 +186,19 @@ public final class PacketEventListener extends PacketListenerAbstract {
         }
     }
 
-    private void onEncryptionResponse(WrapperLoginClientEncryptionResponse packet, User user, Channel channel) {
+    //true if should cancel packet
+    private boolean onEncryptionResponse(WrapperLoginClientEncryptionResponse packet, User user, Channel channel) {
         byte[] sharedSecret = packet.getEncryptedSharedSecret();
         var encryptionInfo = Events.preLoginContinuations.get(channel);
 
         if (encryptionInfo == null) {
             //we weren't expecting this packet
-            this.disconnectWith(user, illegalEncryptionState);
-            return;
+            if (!NanoLimbo.INTEGRATION.isOnlineMode()) {
+                this.disconnectWith(user, illegalEncryptionState);
+                return true;
+            }
+            //just allow premium users to pass normally
+            return false;
         }
 
         var continuation = encryptionInfo.continuation();
@@ -211,7 +216,7 @@ public final class PacketEventListener extends PacketListenerAbstract {
         } catch (Exception securityEx) {
             //we cannot enable encryption without this one
             this.disconnectWith(user, cannotDecryptSharedSecret);
-            return;
+            return true;
         }
         //enable encryption once we know that the player is expecting the connection to be encrypted
 
@@ -233,16 +238,16 @@ public final class PacketEventListener extends PacketListenerAbstract {
             if (!encryptionData.shouldAuthenticate()) {
                 //wtf do we do now
                 this.disconnectWith(user, invalidNonce);
-                return;
+                return true;
             }
 
             this.onInvalidAuth(user, continuation, invalidNonce, serverUsername);
-            return;//did they forget a return here? - https://github.com/kyngs/LibreLogin/blob/master/Plugin/src/main/java/xyz/kyngs/librelogin/paper/PaperListeners.java#L270
+            return true;//did they forget a return here? - https://github.com/kyngs/LibreLogin/blob/master/Plugin/src/main/java/xyz/kyngs/librelogin/paper/PaperListeners.java#L270
         }
         if (!encryptionData.shouldAuthenticate()) {
             LimboJoinProfiler.update(channel, ConnectionStage.SERVER_CONTINUE_NO_AUTH);
             continuation.resume();
-            return;
+            return true;
         }
 
         //Verify session
@@ -281,6 +286,7 @@ public final class PacketEventListener extends PacketListenerAbstract {
                 this.onInvalidAuth(user, continuation, cannotVerifySession, serverUsername);
             }
         });
+        return true;
     }
 
     private final boolean

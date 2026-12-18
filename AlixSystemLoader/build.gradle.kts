@@ -41,7 +41,7 @@ dependencies {
 
     implementation("org.apache.commons:commons-email:1.6.0")
     implementation("com.sun.mail:javax.mail:1.6.2")
-    implementation("com.github.ben-manes.caffeine:caffeine:3.3.1")
+    api("com.github.ben-manes.caffeine:caffeine:3.3.1")
 
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -60,8 +60,8 @@ dependencies {
     implementation("net.bytebuddy:byte-buddy-agent:1.18.11")
     implementation("org.roaringbitmap:RoaringBitmap:1.6.9")
 
-    compileOnlyApi("org.geysermc.geyser:api:2.9.0-SNAPSHOT")
-    compileOnlyApi("org.geysermc.floodgate:api:2.2.4-SNAPSHOT")
+    compileOnlyApi("org.geysermc.geyser:api:2.11.2-SNAPSHOT")
+    compileOnlyApi("org.geysermc.floodgate:api:2.2.5-SNAPSHOT")
 
     // https://mvnrepository.com/artifact/com.google.zxing/core
     api("com.google.zxing:core:3.4.0")// https://mvnrepository.com/artifact/com.google.zxing/javase
